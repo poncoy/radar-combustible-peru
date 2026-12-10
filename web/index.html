@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Radar de combustible · ¿Dónde cargar más barato? · Lima y Callao</title>
+  <meta name="description" content="Encuentra el grifo que más te conviene cerca de ti, con precios oficiales de Osinergmin.">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>⛽ Radar de combustible</h1>
+    <p>Encuentra el grifo que más te conviene cerca de ti, con precios oficiales de Osinergmin. Lima y Callao.</p>
+  </header>
+
+  <main>
+    <aside id="panel">
+      <section class="paso">
+        <h2><span class="num">1</span> ¿Qué combustible usa tu vehículo?</h2>
+        <select id="producto" aria-label="Combustible"></select>
+      </section>
+
+      <section class="paso">
+        <h2><span class="num">2</span> ¿Dónde estás?</h2>
+        <button id="ubicarme" type="button">📍 Usar mi ubicación actual</button>
+        <div class="separador">o</div>
+        <select id="distrito" aria-label="Distrito">
+          <option value="">Elige tu distrito…</option>
+        </select>
+        <p class="ayuda">También puedes tocar el mapa en el lugar donde estás.</p>
+        <p id="aviso-ubicacion" class="aviso" hidden></p>
+      </section>
+
+      <section class="paso">
+        <h2><span class="num">3</span> ¿Hasta qué distancia irías a cargar?</h2>
+        <select id="radio" aria-label="Distancia máxima">
+          <option value="1">Hasta 1 km — solo muy cerca</option>
+          <option value="3" selected>Hasta 3 km — recomendado</option>
+          <option value="5">Hasta 5 km — si cargas bastante</option>
+          <option value="10">Hasta 10 km — para tanques grandes</option>
+        </select>
+        <p class="ayuda">Un grifo más lejano puede convenir si lo que ahorras en el precio compensa el combustible que gastas en llegar.</p>
+      </section>
+
+      <details class="paso" id="auto">
+        <summary>🚗 Mi auto y mi carga <span id="resumen-auto"></span></summary>
+        <label><span id="etq-cantidad"></span>
+          <input id="cantidad" type="number" min="1" step="1" inputmode="numeric">
+        </label>
+        <label><span id="etq-rendimiento"></span>
+          <input id="rendimiento" type="number" min="1" step="1" inputmode="numeric">
+        </label>
+        <p class="ayuda" id="ayuda-auto"></p>
+      </details>
+
+      <section id="resultados">
+        <h2>Grifos que más te convienen</h2>
+        <p id="estado">Indica dónde estás (paso 2) para ver los grifos que más te convienen.</p>
+        <p class="ayuda" id="explicacion" hidden>
+          Ordenados por <b>ahorro neto</b>: lo que ahorras frente al grifo más cercano,
+          ya descontando el combustible que gastas en ir y volver.
+        </p>
+        <p class="leyenda" id="leyenda" hidden>
+          Colores (comparando con los grifos de tu zona):
+          <span class="punto verde"></span>más barato
+          <span class="punto ambar"></span>intermedio
+          <span class="punto rojo"></span>más caro
+          <span class="punto gris"></span>precio sin actualizar hace más de 15 días
+        </p>
+        <ol id="lista"></ol>
+      </section>
+    </aside>
+
+    <div id="mapa" aria-label="Mapa de grifos"></div>
+  </main>
+
+  <footer id="pie">Cargando datos…</footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="app.js"></script>
+</body>
+</html>

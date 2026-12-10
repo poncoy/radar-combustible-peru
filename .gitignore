@@ -19,3 +19,9 @@ venv/
 .DS_Store
 .vscode/
 .idea/
+
+# Datos generados por src/publish.py (se publican desde GitHub Actions)
+web/data/
+
+# Configuración local de Claude Code
+.claude/

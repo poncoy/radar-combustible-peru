@@ -2,7 +2,9 @@
 
 Pipeline de datos que toma los precios oficiales de combustible de **Osinergmin**, los valida, los cruza con la ubicación de cada grifo y los publica para una web que recomienda dónde cargar según el **ahorro neto** (precio menos el costo de desviarse).
 
-> **Estado (2026-12-10):** ingesta, calidad y base de datos funcionando con datos reales en Neon, con ejecución programada en GitHub Actions. Pendiente: publicación JSON y mapa web.
+**🗺️ Web: https://poncoy.github.io/radar-combustible-peru/**
+
+> **Estado (2026-12-10) — MVP publicado:** mapa de grifos de Lima y Callao, semáforo de precios, recomendación por ahorro neto y «Cómo llegar», con datos oficiales actualizados automáticamente. Pendiente: app instalable en el celular, rutas reales (hoy la distancia es en línea recta) y más regiones.
 
 Proyecto de portafolio, sin fines comerciales. Fuente de los datos: Osinergmin (ver [Fuentes](#fuentes)).
 
@@ -55,9 +57,11 @@ src/
     precios_scop.py
     grifos_arcgis.py
   pipeline.py          # corrida controlada: transacción única y registro en ops
+  publish.py           # exporta gold a web/data/precios.json
   respaldo.py          # copia de cada archivo nuevo fuera de la base
   migrar.py            # migraciones versionadas de la base
 .github/workflows/     # ci.yml (pruebas) e ingesta.yml (programada)
+web/                   # index.html + app.js + styles.css (Leaflet, sin frameworks)
 sql/migraciones/       # V001__...sql, V002__...sql (se aplican una vez, en orden)
 tests/                 # pytest con muestras pequeñas y ficticias
 exploracion/           # prueba de cruce inicial (evidencia)
@@ -122,10 +126,20 @@ Hallazgo clave: el campo `N` de ArcGIS coincide con `NRO_REGISTRO` del Excel, lo
 |---|---|---|
 | `ci.yml` | En cada push | Corre las pruebas (pytest) |
 | `ingesta.yml` | Precios cada 3 h; coordenadas los lunes; o a mano ("Run workflow") | Aplica migraciones, ejecuta la fuente y respalda el archivo original como artifact (90 días) |
+| `publicar.yml` | Después de cada ingesta exitosa, o al cambiar la web | Exporta gold a JSON y publica la web en GitHub Pages |
 
 Corre en servidores de GitHub: no depende de una computadora encendida. La cadena de conexión está en *GitHub Secrets*. Si una corrida falla, queda en rojo, se registra en `ops.corrida` con el motivo y GitHub avisa por correo.
 
 **Respaldo:** cada archivo nuevo se guarda en `data/respaldo/<fuente>/AAAA/MM/` (en local) y como artifact en GitHub (90 días), además de 3 días dentro de la base.
+
+---
+
+## La web
+
+- **Semáforo:** entre los grifos del radio con precio vigente, verde = tercio más barato, ámbar = medio, rojo = más caro; gris = precio con más de 15 días.
+- **Ahorro neto:** `(precio_más_cercano − precio) × cantidad − (2 × km_extra ÷ rendimiento) × precio`. La referencia es el grifo más cercano con precio vigente; cantidad y rendimiento los ingresa el usuario (con unidades para GLP y GNV).
+- **Privacidad:** la ubicación se usa solo en el navegador; no se envía ni se guarda.
+- La web lee un JSON estático: la base de datos nunca queda expuesta a internet.
 
 ---
 
@@ -141,6 +155,8 @@ python -m pytest                                 # pruebas
 python -m src.migrar                             # crea o actualiza la base
 python -m src.pipeline grifos                    # coordenadas
 python -m src.pipeline precios                   # precios
+python -m src.publish                            # genera web/data/precios.json
+python -m http.server 8000 --directory web       # abrir http://localhost:8000
 ```
 
 ---
@@ -159,6 +175,6 @@ python -m src.pipeline precios                   # precios
 
 - Precios: Osinergmin, SCOP — *Últimos precios registrados* (`Ultimos-Precios-Registrados-EVPC.xlsx`).
 - Coordenadas: Osinergmin, servicio ArcGIS `HIDROCARBUROS_LIQUIDOS`, capas 35 y 36.
-- Mapa (pendiente): © colaboradores de OpenStreetMap.
+- Mapa: © colaboradores de OpenStreetMap, con Leaflet.
 
 Los términos de reutilización de los datos de Osinergmin están pendientes de revisión.

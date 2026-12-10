@@ -1,0 +1,57 @@
+# Publica la web en GitHub Pages con los datos más recientes de gold.
+# Se dispara: después de cada ingesta, al cambiar la web o el exportador, o a mano.
+name: Publicar web
+
+on:
+  workflow_run:
+    workflows: ["Ingesta Osinergmin"]
+    types: [completed]
+  push:
+    branches: [main]
+    paths: ["web/**", "src/publish.py", ".github/workflows/publicar.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write        # publicar en GitHub Pages
+  id-token: write     # requerido por deploy-pages
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    # Si la ingesta falló, no se publica: la web conserva los últimos datos buenos.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Instalar Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Exportar gold a JSON
+        run: python -m src.publish
+
+      - name: Preparar sitio
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+      - name: Publicar en GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4

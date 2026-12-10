@@ -45,3 +45,6 @@ RETENCION_ARCHIVOS_DIAS = 3
 
 # Copia de cada archivo nuevo fuera de la base (local; en GitHub Actions se sube como artifact)
 CARPETA_RESPALDO = "data/respaldo"
+
+# Web: un combustible se muestra solo si lo venden al menos N grifos de la región
+MIN_GRIFOS_POR_PRODUCTO = 5
