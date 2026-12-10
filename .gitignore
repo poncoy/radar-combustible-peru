@@ -1,0 +1,21 @@
+# Datos descargados (los baja la ingesta; no se versionan)
+data/
+*.xlsx
+*.xls
+*.zip
+
+# Credenciales y variables de entorno
+.env
+.env.*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# macOS y editores
+.DS_Store
+.vscode/
+.idea/
