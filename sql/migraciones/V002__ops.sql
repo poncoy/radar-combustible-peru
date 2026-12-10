@@ -1,7 +1,7 @@
 -- Una fila por ejecución del pipeline (GitHub Actions o manual).
-CREATE TABLE IF NOT EXISTS ops.corrida (
+CREATE TABLE ops.corrida (
     corrida_id        bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    fuente            text        NOT NULL CHECK (fuente IN ('precios', 'grifos')),
+    fuente            text        NOT NULL,           -- abierto a nuevas fuentes
     inicio            timestamptz NOT NULL DEFAULT now(),
     fin               timestamptz,
     estado            text        NOT NULL DEFAULT 'en_curso'
@@ -17,7 +17,7 @@ COMMENT ON TABLE ops.corrida IS 'Bitácora de corridas: tiempos, filas y estado.
 COMMENT ON COLUMN ops.corrida.estado IS 'sin_cambios = el archivo tenía el mismo hash que la última carga y no se reprocesó.';
 
 -- Resultado de cada regla de calidad en cada corrida.
-CREATE TABLE IF NOT EXISTS ops.resultado_calidad (
+CREATE TABLE ops.resultado_calidad (
     corrida_id       bigint  NOT NULL REFERENCES ops.corrida (corrida_id),
     regla            text    NOT NULL,     -- ej.: 'precio_en_rango'
     severidad        text    NOT NULL CHECK (severidad IN ('bloqueante', 'cuarentena', 'aviso')),

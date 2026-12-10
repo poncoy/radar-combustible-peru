@@ -1,5 +1,5 @@
--- Capas del modelo (arquitectura medallón).
--- Se puede ejecutar varias veces sin error (IF NOT EXISTS).
+-- Capas del modelo (arquitectura medallón). ops la crea el migrador antes de todo.
+-- Las migraciones se aplican una sola vez, en orden (ver src/migrar.py).
 
 CREATE SCHEMA IF NOT EXISTS ops;     -- registro de corridas y calidad
 CREATE SCHEMA IF NOT EXISTS bronze;  -- dato crudo, tal como llega

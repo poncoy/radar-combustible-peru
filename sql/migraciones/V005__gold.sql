@@ -1,5 +1,5 @@
 -- Historial: solo guarda una fila cuando el precio CAMBIA (cuida el plan gratis).
-CREATE TABLE IF NOT EXISTS gold.precio_historial (
+CREATE TABLE gold.precio_historial (
     codigo_osinerg  text NOT NULL,
     cod_producto    text NOT NULL,
     precio          numeric(8,2) NOT NULL,
@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS gold.precio_historial (
 COMMENT ON TABLE gold.precio_historial IS 'Serie real de cambios de precio por grifo, acumulada desde el 2026-12-10. Base de las Entregas 2 y 3.';
 
 -- Vista de consumo: lo que se exporta a JSON para la web.
-CREATE OR REPLACE VIEW gold.precio_vigente AS
+CREATE VIEW gold.precio_vigente AS
 SELECT
     g.codigo_osinerg,
     g.razon_social,

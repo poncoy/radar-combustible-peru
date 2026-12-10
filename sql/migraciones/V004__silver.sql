@@ -1,5 +1,5 @@
 -- Catálogo de productos: define qué es válido (reglas 2 y 3 de calidad).
-CREATE TABLE IF NOT EXISTS silver.producto (
+CREATE TABLE silver.producto (
     cod_producto  text PRIMARY KEY,
     nombre        text    NOT NULL,
     unidad        text    NOT NULL,               -- Galones, Metros Cúbicos, Kilogramos
@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS silver.producto (
 COMMENT ON TABLE silver.producto IS 'Productos reconocidos y su rango de precio aceptable (S/ por unidad).';
 
 -- Un grifo por código Osinergmin, con coordenadas.
-CREATE TABLE IF NOT EXISTS silver.grifo (
+CREATE TABLE silver.grifo (
     codigo_osinerg  text PRIMARY KEY,
     nro_registro    text NOT NULL,                -- registro vigente más reciente
     ruc             text,
@@ -32,7 +32,7 @@ COMMENT ON TABLE silver.grifo IS 'Grifos de todo el Perú. Sin coordenadas si me
 COMMENT ON COLUMN silver.grifo.metodo_cruce IS 'Cómo se obtuvo la ubicación desde ArcGIS. Medido el 2026-12-10: 94.3 % nro_registro, 5.1 % codigo_osinerg.';
 
 -- Último precio limpio por grifo y producto (se reemplaza en cada corrida).
-CREATE TABLE IF NOT EXISTS silver.precio (
+CREATE TABLE silver.precio (
     codigo_osinerg  text NOT NULL REFERENCES silver.grifo (codigo_osinerg),
     cod_producto    text NOT NULL REFERENCES silver.producto (cod_producto),
     precio          numeric(8,2) NOT NULL CHECK (precio > 0),
@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS silver.precio (
 COMMENT ON TABLE silver.precio IS 'Precio vigente validado. fecha_registro la informa el grifo a Osinergmin.';
 
 -- Filas rechazadas por las reglas de calidad, con el motivo.
-CREATE TABLE IF NOT EXISTS silver.cuarentena (
+CREATE TABLE silver.cuarentena (
     cuarentena_id  bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     corrida_id     bigint NOT NULL REFERENCES ops.corrida (corrida_id),
     origen         text   NOT NULL CHECK (origen IN ('precio', 'grifo')),
