@@ -53,22 +53,61 @@
           <input id="rendimiento" type="number" min="1" step="1" inputmode="numeric">
         </label>
         <p class="ayuda" id="ayuda-auto"></p>
+        <label>¿Qué antigüedad tiene tu auto?
+          <select id="antiguedad">
+            <option value="0" data-corto="nuevo">Menos de 5 años</option>
+            <option value="10" data-corto="5–10 años" selected>5 a 10 años (~10% más, estimado)</option>
+            <option value="20" data-corto="+10 años">Más de 10 años (~20% más, estimado)</option>
+          </select>
+        </label>
+        <label>¿A qué hora vas a ir?
+          <select id="hora">
+            <option value="madrugada" data-corto="madrugada">De madrugada, vías libres (~39 km/h)</option>
+            <option value="promedio" data-corto="promedio del día" selected>Promedio del día en Lima (~17 km/h)</option>
+            <option value="punta_am" data-corto="punta mañana">Hora punta de la mañana (~14 km/h)</option>
+            <option value="punta_pm" data-corto="punta tarde">Hora punta de la tarde-noche (~12 km/h)</option>
+          </select>
+        </label>
+        <label>Mantenimiento y llantas por km (S/)
+          <input id="desgaste" type="number" min="0" step="0.05" inputmode="decimal" value="0.10">
+        </label>
+        <label>¿Cuánto vale para ti una hora de tu tiempo? (S/)
+          <input id="valor-hora" type="number" min="0" step="1" inputmode="numeric" value="11">
+        </label>
+        <p class="ayuda">De dónde salen estos valores: velocidades de Lima del TomTom Traffic Index 2025
+          (10 km toman ~35 min en promedio; en hora punta se va a 12–14 km/h); mantenimiento de autos de
+          taxi por aplicativo en Lima: S/ 200–400 al mes con ~4,000–5,000 km (≈ S/ 0.05–0.10 por km);
+          S/ 11 por hora ≈ ingreso promedio en Lima 2025 (INEI: S/ 2,291 al mes). La antigüedad es una
+          estimación sin fuente: lo mejor es poner el rendimiento real de tu auto. Pon 0 en el tiempo si no te importa.</p>
       </details>
 
       <section id="resultados">
         <h2>Grifos que más te convienen</h2>
         <p id="estado">Indica dónde estás (paso 2) para ver los grifos que más te convienen.</p>
         <p class="ayuda" id="explicacion" hidden>
-          Ordenados por <b>ahorro neto</b>: lo que ahorras frente al grifo más cercano,
-          ya descontando el combustible que gastas en ir y volver.
+          Ordenados por <b>precio final</b>, como un buscador de vuelos con todo incluido:
+          precio del surtidor + combustible para ir y volver + tu tiempo, por galón (o m³).
+          Las distancias son <b>por calles</b>, estimadas con un factor calibrado con rutas reales de Lima.
         </p>
         <p class="leyenda" id="leyenda" hidden>
-          Colores (comparando con los grifos de tu zona):
+          🥇🥈🥉 = los 3 que más te convienen. <b>El número en cada precio es su puesto</b>:
+          1 = el que más te conviene, ya contando precio, combustible para llegar y tu tiempo.<br>
+          Los precios del mapa son <b>precios finales</b> (con el traslado). Colores: tercio más barato,
+          medio y más caro de tu círculo; si cambias de lugar, cambian.<br>
           <span class="punto verde"></span>más barato
           <span class="punto ambar"></span>intermedio
           <span class="punto rojo"></span>más caro
-          <span class="punto gris"></span>precio sin actualizar hace más de 15 días
+          <span class="punto gris"></span>precio antiguo: el grifo no lo actualiza hace más de 15 días (puede haber cambiado; sí vende ese combustible)
         </p>
+        <div id="filtros" class="filtros" hidden>
+          <span>Ver solo:</span>
+          <button type="button" data-f="todos" class="activo">Todos</button>
+          <button type="button" data-f="verde">🟢 Baratos</button>
+          <button type="button" data-f="ambar">🟡 Medios</button>
+          <button type="button" data-f="rojo">🔴 Caros</button>
+          <p class="ayuda">Si no puedes ir lejos (poco combustible), filtra por color o elige una distancia
+            menor en el paso 3: verás cuál es el mejor dentro de ese grupo.</p>
+        </div>
         <ol id="lista"></ol>
       </section>
     </aside>

@@ -15,6 +15,7 @@ from src import config
 from src.load import conectar
 
 SALIDA = Path("web/data/precios.json")
+FACTOR_RODEO = Path("analisis/factor_rodeo.json")     # calibrado con analisis/factor_rodeo.py
 FUENTES = [
     {"nombre": "Osinergmin – SCOP, Últimos precios registrados",
      "url": "https://www.osinergmin.gob.pe/empresas/hidrocarburos/scop/documentos-scop"},
@@ -25,6 +26,17 @@ FUENTES = [
 
 def _provincias() -> list[str]:
     return sorted({p for r in config.REGIONES.values() for p in r["provincias"]})
+
+
+def _factor_rodeo() -> dict | None:
+    """Factor km por calles / km en línea recta, por tramo de distancia (None = línea recta)."""
+    if not FACTOR_RODEO.exists():
+        return None
+    f = json.loads(FACTOR_RODEO.read_text())
+    return {"por_tramo": [{"hasta_km": t["hasta_km"], "factor": t["factor"]} for t in f["por_tramo"]],
+            "n_pares": f["n_pares"], "fecha": f["fecha"],
+            "error_pct": f["error_medio_con_factor_pct"],
+            "velocidad_sin_trafico_kmh": f["velocidad_media_sin_trafico_kmh"]}
 
 
 def generar(conn) -> dict:
@@ -85,6 +97,7 @@ def generar(conn) -> dict:
             "grifos": len(grifos),
             "precios": len(filas),
             "fuentes": FUENTES,
+            "factor_rodeo": _factor_rodeo(),
         },
         "productos": productos,
         "distritos": distritos,

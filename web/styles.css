@@ -62,7 +62,7 @@ footer a { color: inherit; }
 }
 
 /* ---------- Etiquetas de precio en el mapa ---------- */
-.pin { width: 48px; text-align: center; font: 700 11px/18px system-ui, sans-serif; color: #fff;
+.pin { width: 100%; box-sizing: border-box; text-align: center; font: 700 11px/18px system-ui, sans-serif; color: #fff;
        border-radius: 10px; border: 1px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
 .pin.verde { background: var(--verde); } .pin.ambar { background: var(--ambar); color: #1f2328; }
 .pin.rojo { background: var(--rojo); } .pin.gris { background: var(--gris); }
@@ -90,3 +90,39 @@ footer a { color: inherit; }
 .globo-pie { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin-top: 8px; }
 .globo-pie small { color: var(--suave); font-size: .72rem; line-height: 1.25; }
 .globo-pie .llegar { color: #fff; }
+.equilibrio { font-size: .76rem; color: var(--texto); margin-top: 5px; line-height: 1.35; border-top: 1px dashed var(--borde); padding-top: 5px; }
+.pin.top { width: 76px; font-size: 13px; line-height: 24px; border: 2px solid #1f2328; border-radius: 13px; }
+.pin.cercano { outline: 2px dashed #1f2328; outline-offset: 1px; }
+.medalla { font-size: 1.05rem; margin-right: 4px; }
+.mejor { margin-top: 6px; padding: 6px 8px; background: #e8f5e9; border-radius: 6px; }
+.etq { font-size: .7rem; font-weight: 600; }
+.etq-verde { color: var(--verde); } .etq-ambar { color: #9a6700; }
+.etq-rojo { color: var(--rojo); } .etq-gris { color: #6e7781; }
+.globo-act { font-size: .74rem; color: var(--suave); margin: -4px 0 6px; }
+.globo-ir { display: block; text-align: center; margin-bottom: 8px; color: #fff !important; }
+.etq-fecha { font-size: .68rem; color: var(--suave); }
+.viaje { font-size: .78rem; line-height: 1.45; margin-top: 6px; border-top: 1px dashed var(--borde); padding-top: 6px; }
+.cuenta { margin-top: 4px; padding: 5px 7px; border-radius: 6px; }
+.cuenta.si { background: #e8f5e9; } .cuenta.no { background: #fdecea; }
+.pin .num { display: inline-block; min-width: 16px; margin-right: 3px; padding: 0 3px; border-radius: 8px;
+            background: rgba(255,255,255,.9); color: #1f2328; font-size: 10px; line-height: 14px; }
+.num-lista { display: inline-block; min-width: 22px; height: 22px; line-height: 22px; text-align: center;
+             border-radius: 11px; color: #fff; font-size: .75rem; font-weight: 700; margin-right: 6px; }
+.num-lista.ambar { color: #1f2328; }
+.puesto { font-weight: 600; color: var(--texto); }
+.globo-puesto { font-size: .76rem; margin: 2px 0; }
+.filtros { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.filtros > span { font-size: .8rem; font-weight: 600; }
+.filtros .ayuda { flex-basis: 100%; margin: 2px 0 0; }
+.filtros button { border: 1px solid var(--borde); background: #fff; border-radius: 14px; padding: 4px 10px;
+                  font: inherit; font-size: .8rem; cursor: pointer; }
+.filtros button::after { content: " (" attr(data-n) ")"; color: var(--suave); }
+.filtros button.activo { background: #1f2328; color: #fff; border-color: #1f2328; }
+.filtros button.activo::after { color: #d0d7de; }
+.desglose { font-size: .74rem; color: var(--suave); }
+.cuenta-tabla { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: .76rem; }
+.cuenta-tabla td { padding: 2px 0; } .cuenta-tabla td:last-child { text-align: right; white-space: nowrap; }
+.cuenta-tabla tr.total td { font-weight: 700; border-top: 1px solid var(--borde); }
+.simulador { margin-top: 6px; font-size: .76rem; line-height: 1.4; }
+.btn-simular { width: 100%; border: 1px solid var(--azul); color: var(--azul); background: #fff; border-radius: 6px;
+               padding: 5px; font: inherit; font-weight: 600; cursor: pointer; margin-bottom: 4px; }

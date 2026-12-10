@@ -1,0 +1,43 @@
+{
+  "fecha": "2026-12-10",
+  "metodo": "Muestreo estratificado por distancia; ruta real con OSRM (OpenStreetMap), sin tráfico",
+  "n_pares": 436,
+  "factor_global": 1.42,
+  "por_tramo": [
+    {
+      "desde_km": 0.5,
+      "hasta_km": 1,
+      "n": 85,
+      "factor": 1.59,
+      "p10": 1.19,
+      "p90": 2.8
+    },
+    {
+      "desde_km": 1,
+      "hasta_km": 3,
+      "n": 118,
+      "factor": 1.48,
+      "p10": 1.23,
+      "p90": 2.16
+    },
+    {
+      "desde_km": 3,
+      "hasta_km": 5,
+      "n": 113,
+      "factor": 1.39,
+      "p10": 1.18,
+      "p90": 2.22
+    },
+    {
+      "desde_km": 5,
+      "hasta_km": 10,
+      "n": 120,
+      "factor": 1.33,
+      "p10": 1.16,
+      "p90": 2.03
+    }
+  ],
+  "error_medio_linea_recta_pct": 32.2,
+  "error_medio_con_factor_pct": 16.2,
+  "velocidad_media_sin_trafico_kmh": 39.3
+}
