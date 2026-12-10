@@ -2,13 +2,14 @@
 Frecuencia sugerida: cada ~6 h (si el archivo no cambió, termina como 'sin_cambios')."""
 import pandas as pd
 
-from src import config, extract, load, quality, transform
+from src import config, extract, load, quality, respaldo, transform
 
 
 def correr(conn, corrida_id: int) -> dict:
     archivo = extract.descargar_precios()
     if load.archivo_ya_cargado(conn, archivo.hash):
         return {"estado": "sin_cambios", "archivo_hash": archivo.hash}
+    respaldo.guardar(archivo, "precios")      # copia fuera de la base, antes de procesar
 
     # Reglas bloqueantes antes de escribir nada
     crudo = transform.leer_excel(archivo.contenido)

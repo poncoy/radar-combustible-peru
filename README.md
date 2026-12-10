@@ -2,7 +2,7 @@
 
 Pipeline de datos que toma los precios oficiales de combustible de **Osinergmin**, los valida, los cruza con la ubicación de cada grifo y los publica para una web que recomienda dónde cargar según el **ahorro neto** (precio menos el costo de desviarse).
 
-> **Estado (2026-12-10):** ingesta, calidad y base de datos funcionando con datos reales en Neon. Pendiente: ejecución programada en GitHub Actions, publicación JSON y mapa web.
+> **Estado (2026-12-10):** ingesta, calidad y base de datos funcionando con datos reales en Neon, con ejecución programada en GitHub Actions. Pendiente: publicación JSON y mapa web.
 
 Proyecto de portafolio, sin fines comerciales. Fuente de los datos: Osinergmin (ver [Fuentes](#fuentes)).
 
@@ -55,7 +55,9 @@ src/
     precios_scop.py
     grifos_arcgis.py
   pipeline.py          # corrida controlada: transacción única y registro en ops
+  respaldo.py          # copia de cada archivo nuevo fuera de la base
   migrar.py            # migraciones versionadas de la base
+.github/workflows/     # ci.yml (pruebas) e ingesta.yml (programada)
 sql/migraciones/       # V001__...sql, V002__...sql (se aplican una vez, en orden)
 tests/                 # pytest con muestras pequeñas y ficticias
 exploracion/           # prueba de cruce inicial (evidencia)
@@ -111,6 +113,19 @@ Hallazgo clave: el campo `N` de ArcGIS coincide con `NRO_REGISTRO` del Excel, lo
 | Más volumen | Ya se usa `COPY` e índices; el cruce es por conjuntos (pandas `merge`), no fila por fila |
 
 **Límites conocidos:** pensado para decenas o cientos de miles de filas por corrida, no para cientos de millones. Para ese salto está prevista la Entrega 2 (Databricks + Delta Lake).
+
+---
+
+## Automatización (GitHub Actions)
+
+| Workflow | Cuándo | Qué hace |
+|---|---|---|
+| `ci.yml` | En cada push | Corre las pruebas (pytest) |
+| `ingesta.yml` | Precios cada 3 h; coordenadas los lunes; o a mano ("Run workflow") | Aplica migraciones, ejecuta la fuente y respalda el archivo original como artifact (90 días) |
+
+Corre en servidores de GitHub: no depende de una computadora encendida. La cadena de conexión está en *GitHub Secrets*. Si una corrida falla, queda en rojo, se registra en `ops.corrida` con el motivo y GitHub avisa por correo.
+
+**Respaldo:** cada archivo nuevo se guarda en `data/respaldo/<fuente>/AAAA/MM/` (en local) y como artifact en GitHub (90 días), además de 3 días dentro de la base.
 
 ---
 

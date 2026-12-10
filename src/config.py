@@ -42,3 +42,6 @@ REGIONES = {
 # Bronze guarda el archivo original N días (~1.7 MB cada uno) y las filas JSONB solo del
 # último archivo (~25 MB). Medido el 2026-12-10. El historial real vive en gold.
 RETENCION_ARCHIVOS_DIAS = 3
+
+# Copia de cada archivo nuevo fuera de la base (local; en GitHub Actions se sube como artifact)
+CARPETA_RESPALDO = "data/respaldo"

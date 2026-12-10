@@ -1,0 +1,60 @@
+# Ingesta programada: corre en servidores de GitHub aunque la Mac esté apagada.
+# Horarios en UTC (Lima = UTC-5).
+#   precios: cada 3 h, minuto 17  -> si el Excel no cambió, termina como 'sin_cambios' en ~1 s
+#   grifos:  lunes 10:47 UTC (05:47 Lima)
+# Si un paso falla, la ejecución queda en rojo y GitHub avisa por correo.
+name: Ingesta Osinergmin
+
+on:
+  schedule:
+    - cron: "17 */3 * * *"   # precios
+    - cron: "47 10 * * 1"    # grifos
+  workflow_dispatch:          # botón "Run workflow" para correrlo a mano
+    inputs:
+      fuente:
+        description: "Fuente a cargar"
+        type: choice
+        options: [precios, grifos]
+        default: precios
+
+permissions:
+  contents: read
+
+concurrency:                  # nunca dos ingestas a la vez sobre la misma base
+  group: ingesta
+  cancel-in-progress: false
+
+jobs:
+  ingesta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      FUENTE: ${{ github.event_name == 'workflow_dispatch' && inputs.fuente || (github.event.schedule == '47 10 * * 1' && 'grifos' || 'precios') }}
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Instalar Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Aplicar migraciones pendientes
+        run: python -m src.migrar
+
+      - name: Cargar ${{ env.FUENTE }}
+        run: python -m src.pipeline "$FUENTE"
+
+      - name: Respaldar archivo original (90 días)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: respaldo-${{ env.FUENTE }}-${{ github.run_id }}
+          path: data/respaldo/
+          if-no-files-found: ignore
+          retention-days: 90
