@@ -137,6 +137,7 @@ async function iniciar() {
   }).addTo(estado.mapa);
   estado.capa = L.layerGroup().addTo(estado.mapa);
   estado.rutas = L.layerGroup().addTo(estado.mapa);
+  estado.rutaElegida = L.layerGroup().addTo(estado.mapa);
   agregarBotonAmpliar();
 
   const r = await fetch("data/precios.json", { cache: "no-cache" });
@@ -313,6 +314,7 @@ function actualizar() {
 
   estado.capa.clearLayers();
   estado.rutas.clearLayers();
+  estado.rutaElegida.clearLayers();
   estado.puntosEtiqueta = [];
   estado.turnoRutas = (estado.turnoRutas ?? 0) + 1;     // invalida rutas que aún estén cargando
   estado.capasUsuario.forEach((c) => c.remove());
@@ -456,11 +458,23 @@ function tarjeta(g) {
       <span class="ahorro ${clase}">${ahorro}</span>
       <a class="llegar" target="_blank" rel="noopener"
          href="https://www.google.com/maps/dir/?api=1&destination=${g.lat},${g.lon}">Cómo llegar ↗</a>
+    </div>
+    <div style="margin-top:6px">
+      <button type="button" class="btn-simular btn-ruta">🗺️ Ver ruta y costo en el mapa</button>
     </div>`;
   li.querySelector(".txt-nombre").textContent = g.nombre;            // textContent: sin inyección de HTML
   li.querySelector(".txt-lugar").textContent = `${nombrePropio(g.distrito)} · ${g.direccion}`;
+  li.querySelector(".btn-ruta").addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const b = e.currentTarget;
+    b.disabled = true; b.textContent = "Calculando ruta…";
+    try { await verRuta(g); b.textContent = "🗺️ Ruta dibujada en el mapa"; }
+    catch { b.textContent = "No se pudo calcular ahora; intenta de nuevo"; }
+    b.disabled = false;
+    if (window.matchMedia("(max-width: 760px)").matches) $("mapa").scrollIntoView({ behavior: "smooth" });
+  });
   li.addEventListener("click", (e) => {
-    if (e.target.closest("a")) return;
+    if (e.target.closest("a, button")) return;
     estado.mapa.setView([g.lat, g.lon], 16, { animate: false });   // sin animación: el globo
     estado.marcas[g.id]?.openPopup();                               // se acomoda dentro del mapa
     if (window.matchMedia("(max-width: 760px)").matches) $("mapa").scrollIntoView({ behavior: "smooth" });
@@ -499,7 +513,7 @@ function botonSimular(g) {
   const caja = document.createElement("div");
   caja.className = "simulador";
   const b = Object.assign(document.createElement("button"), {
-    type: "button", className: "btn-simular", textContent: "🗺️ Simular recorrido real",
+    type: "button", className: "btn-simular", textContent: "🗺️ Ver ruta y costo hasta este grifo",
   });
   const out = document.createElement("div");
   b.addEventListener("click", async () => {
@@ -507,9 +521,8 @@ function botonSimular(g) {
     out.textContent = "Calculando ruta por calles…";
     try {
       const [la0, lo0] = estado.ubicacion;
-      const ruta = await pedirRuta(g);
+      const ruta = await verRuta(g);
       const km = ruta.distance / 1000, min = ruta.duration / 60;
-      pintarRuta(ruta, g, "#0969da", "🧭");
       const real = costear(g.precio, km);
       const u = unidadActual();
       out.innerHTML =
@@ -530,7 +543,8 @@ function botonSimular(g) {
 
 // ---------- Rutas en el mapa (como Google Maps / Waze) ----------
 
-const COLOR_RUTA = ["#b8860b", "#6e7781", "#a0522d"];     // oro, plata, bronce
+// La ruta toma el color del semáforo del grifo: verde conviene, ámbar regular, rojo caro.
+const colorRuta = (g) => COLOR[g.color] ?? COLOR.neutro;
 const cacheRutas = new Map();
 
 /** Ruta por calles desde tu ubicación (OSRM, gratis, sin tráfico). Se guarda en memoria. */
@@ -550,10 +564,10 @@ async function pedirRuta(g) {
 
 /** Dibuja la ruta con una etiqueta: tiempo (según la hora elegida), km y costo de llegar. */
 /** Línea de una ruta (sin etiqueta). Devuelve sus coordenadas [lat, lon]. */
-function trazarRuta(ruta, g, color) {
+function trazarRuta(ruta, g, color, capa = estado.rutas) {
   const coords = ruta.geometry.coordinates.map(([lon, lat]) => [lat, lon]);
-  L.polyline(coords, { color: "#fff", weight: 9, opacity: 0.9 }).addTo(estado.rutas);   // borde
-  const linea = L.polyline(coords, { color, weight: 5, opacity: 0.95 }).addTo(estado.rutas);
+  L.polyline(coords, { color: "#fff", weight: 10, opacity: 0.95 }).addTo(capa);   // borde
+  const linea = L.polyline(coords, { color, weight: 6, opacity: 0.9 }).addTo(capa);
   linea.on("click", () => estado.marcas[g.id]?.openPopup());
   return coords;
 }
@@ -566,14 +580,35 @@ function filaRuta(ruta, g, icono) {
          `llegar y volver: <b>${soles(c.total - c.surtidor)}</b>`;
 }
 
-function etiquetar(coords, html) {
+function etiquetar(coords, html, capa = estado.rutas) {
   L.tooltip({ permanent: true, direction: "center", className: "ruta-etq", interactive: true })
-    .setLatLng(puntoParaEtiqueta(coords)).setContent(html).addTo(estado.rutas);
+    .setLatLng(puntoParaEtiqueta(coords)).setContent(html).addTo(capa);
 }
 
-/** Ruta suelta (la del simulador): línea + etiqueta. */
-function pintarRuta(ruta, g, color, icono) {
-  etiquetar(trazarRuta(ruta, g, color), filaRuta(ruta, g, icono));
+/** Ruta elegida por el usuario hasta CUALQUIER grifo (verde, ámbar o rojo), con su costo
+ *  y la diferencia frente al 🥇. Reemplaza a la ruta elegida antes. */
+async function verRuta(g) {
+  const ruta = await pedirRuta(g);
+  estado.rutaElegida.clearLayers();
+  const coords = trazarRuta(ruta, g, colorRuta(g), estado.rutaElegida);
+  const c = costear(g.precio, ruta.distance / 1000);
+  const mejor = Object.values(estado.calculo).find((x) => x.medalla === MEDALLAS[0]);
+  let comparacion = "";
+  if (mejor && mejor.id !== g.id) {
+    const m = costear(mejor.precio, (cacheRutaDe(mejor)?.distance ?? mejor.km * 1000) / 1000);
+    const dif = c.total - m.total;
+    comparacion = `<br>${dif > 0 ? `🔺 Pagas <b>${soles(dif)} más</b>` : `🔻 Ahorras <b>${soles(dif)}</b>`} en total que en el 🥇`;
+  }
+  etiquetar(coords, `${SEMAFORO[g.color] ?? "⚪"} <b>${g.puesto ? `Puesto ${g.puesto}` : "Ruta elegida"}</b><br>` +
+    filaRuta(ruta, g, "🧭") + `<br>precio final: <b>${soles(c.precioFinal)} por ${unidadActual().sing}</b>` +
+    comparacion, estado.rutaElegida);
+  estado.mapa.fitBounds([estado.ubicacion, [g.lat, g.lon]], { padding: [60, 60], maxZoom: 16 });
+  return ruta;
+}
+
+function cacheRutaDe(g) {
+  const [la0, lo0] = estado.ubicacion;
+  return cacheRutas.get(`${la0.toFixed(4)},${lo0.toFixed(4)}>${g.id}`);
 }
 
 /** Fracción de la ruta B que pasa a menos de 40 m de la ruta A (camino compartido). */
@@ -616,7 +651,7 @@ async function dibujarRutas(grifos) {
     try {
       const ruta = await pedirRuta(g);
       if (turno !== estado.turnoRutas) return;            // el usuario ya cambió algo
-      items.push({ g, ruta, color: COLOR_RUTA[i], icono: g.medalla ?? `${g.puesto}.` });
+      items.push({ g, ruta, color: colorRuta(g), icono: g.medalla ?? `${g.puesto}.` });
     } catch { /* sin ruta: el grifo sigue en el mapa */ }
   }
   for (const it of items) it.coords = trazarRuta(it.ruta, it.g, it.color);
