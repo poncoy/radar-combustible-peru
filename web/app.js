@@ -136,6 +136,8 @@ async function iniciar() {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(estado.mapa);
   estado.capa = L.layerGroup().addTo(estado.mapa);
+  estado.rutas = L.layerGroup().addTo(estado.mapa);
+  agregarBotonAmpliar();
 
   const r = await fetch("data/precios.json", { cache: "no-cache" });
   estado.datos = await r.json();
@@ -146,8 +148,9 @@ async function iniciar() {
   pintarPie();
   ajustarUnidad();
 
-  $("producto").addEventListener("change", () => { ajustarUnidad(); actualizar(); });
-  $("radio").addEventListener("change", actualizar);
+  // Al cambiar combustible o distancia, el mapa se acomoda para mostrar el nuevo Top 3.
+  $("producto").addEventListener("change", () => { ajustarUnidad(); estado.encuadrar = true; actualizar(); });
+  $("radio").addEventListener("change", () => { estado.encuadrar = true; actualizar(); });
   for (const id of ["cantidad", "rendimiento", "valor-hora", "desgaste", "antiguedad", "hora"]) $(id).addEventListener("input", () => { resumirAuto(); actualizar(); });
   $("ubicarme").addEventListener("click", pedirUbicacion);
   $("distrito").addEventListener("change", elegirDistrito);
@@ -309,6 +312,9 @@ function actualizar() {
   const diasAntiguo = estado.datos.meta.dias_precio_antiguo;
 
   estado.capa.clearLayers();
+  estado.rutas.clearLayers();
+  estado.puntosEtiqueta = [];
+  estado.turnoRutas = (estado.turnoRutas ?? 0) + 1;     // invalida rutas que aún estén cargando
   estado.capasUsuario.forEach((c) => c.remove());
   estado.capasUsuario = [];
   estado.marcas = {};
@@ -406,6 +412,7 @@ function actualizar() {
     estado.mapa.fitBounds(puntos, { padding: [50, 50], maxZoom: 16 });
     estado.encuadrar = false;
   }
+  dibujarRutas(visibles.slice(0, 3));
   $("estado").innerHTML = "";
   $("estado").append(
     `Hay ${cerca.length} grifos a menos de ${radio} km. El más cercano es `,
@@ -500,15 +507,9 @@ function botonSimular(g) {
     out.textContent = "Calculando ruta por calles…";
     try {
       const [la0, lo0] = estado.ubicacion;
-      const url = `https://router.project-osrm.org/route/v1/driving/${lo0},${la0};${g.lon},${g.lat}` +
-                  "?overview=full&geometries=geojson";
-      const r = await fetch(url);
-      const ruta = (await r.json()).routes?.[0];
-      if (!ruta) throw new Error("sin ruta");
+      const ruta = await pedirRuta(g);
       const km = ruta.distance / 1000, min = ruta.duration / 60;
-      estado.ruta?.remove();
-      estado.ruta = L.geoJSON(ruta.geometry, { style: { color: "#0969da", weight: 5, opacity: 0.8 } }).addTo(estado.mapa);
-      estado.capasUsuario.push(estado.ruta);
+      pintarRuta(ruta, g, "#0969da", "🧭");
       const real = costear(g.precio, km);
       const u = unidadActual();
       out.innerHTML =
@@ -525,6 +526,132 @@ function botonSimular(g) {
   });
   caja.append(b, out);
   return caja;
+}
+
+// ---------- Rutas en el mapa (como Google Maps / Waze) ----------
+
+const COLOR_RUTA = ["#b8860b", "#6e7781", "#a0522d"];     // oro, plata, bronce
+const cacheRutas = new Map();
+
+/** Ruta por calles desde tu ubicación (OSRM, gratis, sin tráfico). Se guarda en memoria. */
+async function pedirRuta(g) {
+  const [la0, lo0] = estado.ubicacion;
+  const clave = `${la0.toFixed(4)},${lo0.toFixed(4)}>${g.id}`;
+  if (!cacheRutas.has(clave)) {
+    const url = `https://router.project-osrm.org/route/v1/driving/${lo0},${la0};${g.lon},${g.lat}` +
+                "?overview=full&geometries=geojson";
+    const r = await fetch(url);
+    const ruta = (await r.json()).routes?.[0];
+    if (!ruta) throw new Error("sin ruta");
+    cacheRutas.set(clave, ruta);
+  }
+  return cacheRutas.get(clave);
+}
+
+/** Dibuja la ruta con una etiqueta: tiempo (según la hora elegida), km y costo de llegar. */
+/** Línea de una ruta (sin etiqueta). Devuelve sus coordenadas [lat, lon]. */
+function trazarRuta(ruta, g, color) {
+  const coords = ruta.geometry.coordinates.map(([lon, lat]) => [lat, lon]);
+  L.polyline(coords, { color: "#fff", weight: 9, opacity: 0.9 }).addTo(estado.rutas);   // borde
+  const linea = L.polyline(coords, { color, weight: 5, opacity: 0.95 }).addTo(estado.rutas);
+  linea.on("click", () => estado.marcas[g.id]?.openPopup());
+  return coords;
+}
+
+/** Una fila de etiqueta: tiempo según la hora elegida, km y costo de llegar y volver. */
+function filaRuta(ruta, g, icono) {
+  const km = ruta.distance / 1000;
+  const c = costear(g.precio, km);
+  return `${icono} <b>~${Math.round(c.minIdaVuelta / 2)} min</b> · ${km.toFixed(1)} km · ` +
+         `llegar y volver: <b>${soles(c.total - c.surtidor)}</b>`;
+}
+
+function etiquetar(coords, html) {
+  L.tooltip({ permanent: true, direction: "center", className: "ruta-etq", interactive: true })
+    .setLatLng(puntoParaEtiqueta(coords)).setContent(html).addTo(estado.rutas);
+}
+
+/** Ruta suelta (la del simulador): línea + etiqueta. */
+function pintarRuta(ruta, g, color, icono) {
+  etiquetar(trazarRuta(ruta, g, color), filaRuta(ruta, g, icono));
+}
+
+/** Fracción de la ruta B que pasa a menos de 40 m de la ruta A (camino compartido). */
+function solapamiento(a, b) {
+  const paso = (arr, max) => arr.filter((_, k) => k % Math.ceil(arr.length / max) === 0);
+  const A = paso(a, 300), B = paso(b, 120);
+  const cerca = B.filter((pb) => A.some((pa) => haversineKm(pa, pb) < 0.04)).length;
+  return cerca / B.length;
+}
+
+/** Punto a mitad de la ruta para la etiqueta. Si choca con otra etiqueta o con un precio
+ *  del mapa, prueba un poco antes o después a lo largo de la misma ruta. */
+function puntoParaEtiqueta(coords) {
+  const mapa = estado.mapa;
+  const px = (ll) => mapa.latLngToContainerPoint(ll);
+  // Una etiqueta mide ~150 × 40 px; un precio del mapa, ~70 × 22 px.
+  const etiquetas = estado.puntosEtiqueta.map(px);
+  const precios = Object.values(estado.marcas)
+    .filter((m) => m.options.icon?.options.html).map((m) => px(m.getLatLng()));
+  const libre = (p) =>
+    etiquetas.every((o) => Math.abs(o.x - p.x) > 155 || Math.abs(o.y - p.y) > 44) &&
+    precios.every((o) => Math.abs(o.x - p.x) > 110 || Math.abs(o.y - p.y) > 32);
+  for (const f of [0.5, 0.42, 0.58, 0.35, 0.65, 0.28, 0.72, 0.22, 0.78]) {
+    const ll = L.latLng(coords[Math.floor(coords.length * f)]);
+    if (libre(px(ll))) {
+      estado.puntosEtiqueta.push(ll);
+      return ll;
+    }
+  }
+  const ll = L.latLng(coords[Math.floor(coords.length / 2)]);
+  estado.puntosEtiqueta.push(ll);
+  return ll;
+}
+
+/** Rutas del Top 3 visible, una tras otra (respeta el servidor gratuito). */
+async function dibujarRutas(grifos) {
+  const turno = estado.turnoRutas;
+  const items = [];
+  for (const [i, g] of grifos.entries()) {
+    try {
+      const ruta = await pedirRuta(g);
+      if (turno !== estado.turnoRutas) return;            // el usuario ya cambió algo
+      items.push({ g, ruta, color: COLOR_RUTA[i], icono: g.medalla ?? `${g.puesto}.` });
+    } catch { /* sin ruta: el grifo sigue en el mapa */ }
+  }
+  for (const it of items) it.coords = trazarRuta(it.ruta, it.g, it.color);
+
+  // Rutas que van casi por el mismo camino (≥ 70 %) comparten UNA etiqueta que las compara.
+  const grupos = [];
+  for (const it of items) {
+    const grupo = grupos.find((gr) => solapamiento(gr[0].coords, it.coords) >= 0.7);
+    if (grupo) grupo.push(it); else grupos.push([it]);
+  }
+  for (const gr of grupos) {
+    const filas = gr.map((it) => filaRuta(it.ruta, it.g, it.icono));
+    const titulo = gr.length > 1 ? `<div class="ruta-titulo">Mismo camino para ${gr.length} grifos:</div>` : "";
+    etiquetar(gr[0].coords, titulo + filas.join("<br>"));
+  }
+}
+
+/** Botón en el mapa para verlo a pantalla completa (oculta las opciones un momento). */
+function agregarBotonAmpliar() {
+  const Control = L.Control.extend({
+    options: { position: "topright" },
+    onAdd() {
+      const b = L.DomUtil.create("button", "btn-ampliar");
+      b.type = "button";
+      b.textContent = "⛶ Ampliar mapa";
+      L.DomEvent.disableClickPropagation(b);
+      b.addEventListener("click", () => {
+        const grande = document.body.classList.toggle("mapa-grande");
+        b.textContent = grande ? "✕ Ver opciones" : "⛶ Ampliar mapa";
+        setTimeout(() => estado.mapa.invalidateSize(), 50);
+      });
+      return b;
+    },
+  });
+  estado.mapa.addControl(new Control());
 }
 
 // ---------- Mapa ----------

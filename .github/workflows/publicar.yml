@@ -47,6 +47,9 @@ jobs:
       - name: Exportar gold a JSON
         run: python -m src.publish
 
+      - name: Versionar archivos (evita que el navegador use una copia vieja)
+        run: sed -i "s/__VERSION__/${GITHUB_SHA::7}/g" web/index.html
+
       - name: Preparar sitio
         uses: actions/upload-pages-artifact@v3
         with:
