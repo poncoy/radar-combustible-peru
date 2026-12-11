@@ -700,23 +700,31 @@ function solapamiento(a, b) {
 function puntoParaEtiqueta(coords) {
   const mapa = estado.mapa;
   const px = (ll) => mapa.latLngToContainerPoint(ll);
-  // Una etiqueta mide ~150 × 40 px; un precio del mapa, ~70 × 22 px.
+  const tam = mapa.getSize();
+  // Una etiqueta corta mide ~230 × 36 px; un precio del mapa, ~80 × 24 px.
   const etiquetas = estado.puntosEtiqueta.map(px);
   const precios = Object.values(estado.marcas)
     .filter((m) => m.options.icon?.options.html).map((m) => px(m.getLatLng()));
-  const libre = (p) =>
-    etiquetas.every((o) => Math.abs(o.x - p.x) > 155 || Math.abs(o.y - p.y) > 44) &&
-    precios.every((o) => Math.abs(o.x - p.x) > 110 || Math.abs(o.y - p.y) > 32);
-  for (const f of [0.5, 0.42, 0.58, 0.35, 0.65, 0.28, 0.72, 0.22, 0.78]) {
-    const ll = L.latLng(coords[Math.floor(coords.length * f)]);
-    if (libre(px(ll))) {
-      estado.puntosEtiqueta.push(ll);
-      return ll;
-    }
+  // Puntaje de un candidato: distancia (en px) al estorbo más cercano, normalizada por el tamaño del estorbo.
+  // ≥ 1 significa que no se toca con nada.
+  const holgura = (p) => {
+    let peor = Infinity;
+    for (const o of etiquetas) peor = Math.min(peor, Math.max(Math.abs(o.x - p.x) / 235, Math.abs(o.y - p.y) / 40));
+    for (const o of precios) peor = Math.min(peor, Math.max(Math.abs(o.x - p.x) / 120, Math.abs(o.y - p.y) / 30));
+    // Que la etiqueta no se salga del mapa.
+    if (p.x < 115 || p.x > tam.x - 115 || p.y < 24 || p.y > tam.y - 24) peor = Math.min(peor, 0.5);
+    return peor;
+  };
+  let mejor = null, mejorPuntaje = -1;
+  const fracciones = Array.from({ length: 15 }, (_, i) => 0.15 + i * 0.05).sort((x, y) => Math.abs(x - 0.5) - Math.abs(y - 0.5));
+  for (const f of fracciones) {
+    const ll = L.latLng(coords[Math.min(coords.length - 1, Math.floor(coords.length * f))]);
+    const puntaje = holgura(px(ll)) - Math.abs(f - 0.5) * 0.05;   // a igualdad, prefiere el centro de la ruta
+    if (puntaje > mejorPuntaje) { mejorPuntaje = puntaje; mejor = ll; }
+    if (puntaje >= 1) break;
   }
-  const ll = L.latLng(coords[Math.floor(coords.length / 2)]);
-  estado.puntosEtiqueta.push(ll);
-  return ll;
+  estado.puntosEtiqueta.push(mejor);
+  return mejor;
 }
 
 /** Rutas del Top 3 visible, una tras otra (respeta el servidor gratuito). */
