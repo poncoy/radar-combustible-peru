@@ -58,6 +58,11 @@ jobs:
         with:
           path: web
 
+      # GitHub tarda un instante en listar el artefacto recién subido; sin esta pausa
+      # deploy-pages a veces responde «no se encontró github-pages» (visto el 2026-12-11).
+      - name: Esperar a que GitHub registre el artefacto
+        run: sleep 15
+
       - name: Publicar en GitHub Pages
         id: deploy
         uses: actions/deploy-pages@v5
