@@ -8,6 +8,8 @@ Pipeline de datos que toma los precios oficiales de combustible de **Osinergmin*
 >
 > 📚 Documentación: [arquitectura y linaje](docs/arquitectura.md) · [diccionario de datos](docs/diccionario.md) · [calidad](docs/calidad.md) · [decisiones](docs/decisiones.md)
 
+> 📎 **¿De dónde salen los números?** Cada supuesto de la web (rendimiento por combustible, velocidades, mantenimiento, valor del tiempo) tiene su fuente en la tabla [Supuestos y fuentes](#distancia-real-factor-de-rodeo-calibrado). Los rendimientos también se explican dentro de la web, en «Mi auto y mi carga».
+
 Proyecto de portafolio, sin fines comerciales. Fuente de los datos: Osinergmin (ver [Fuentes](#fuentes)).
 
 ---
@@ -153,7 +155,7 @@ Corre en servidores de GitHub: no depende de una computadora encendida. La caden
 
 **Monitoreo y alertas:** cada corrida queda en `ops.corrida` (vista `ops.monitoreo_corrida` para compararla con la anterior). Si una ingesta falla, el workflow **abre un issue** con la etiqueta `ingesta-fallida` y el enlace al log; si ya hay uno abierto, lo comenta. Cuando la ingesta vuelve a funcionar, **cierra el issue solo**.
 
-**Respaldo:** cada archivo nuevo se guarda en `data/respaldo/<fuente>/AAAA/MM/` (en local) y como artifact en GitHub (90 días), además de 3 días dentro de la base.
+**Respaldo:** cada archivo nuevo se guarda en `data/respaldo/<fuente>/AAAA/MM/` (en local), como artifact en GitHub (90 días), en la base (3 días) y de forma **permanente** en un release mensual del repositorio (`respaldo-AAAA-MM`).
 
 ---
 
@@ -188,6 +190,7 @@ ordena por **precio final**, como un buscador de vuelos con todo incluido:
 | Supuesto (editable en la web) | Valor por defecto | Fuente |
 |---|---|---|
 | Rendimiento en Lima | 30 km/galón | Taxistas y calculadoras peruanas: 28–35 km/galón en tráfico de Lima ([Infobae 2026](https://www.infobae.com/peru/2026/03/03/subiran-las-tarifas-de-taxi-choferes-pasaran-de-s-20-en-gnv-a-mas-de-s-70-diarios-en-gasolina/), [Naran](https://naran.blog/kia-soluto-para-taxi-por-aplicativo-consumo-y-costos/), [Guía Vehicular](https://guiavehicular.net.pe/herramientas/calculadora-consumo-gasolina/)) |
+| Rendimiento del GLP | 25 km/galón | **Fuente oficial:** Minem, [RD 382-2021-MINEM/DGH, apéndice](https://www.servilex.pe/documents/ambiente/rd382-2021-MINEM-DGH-anexo.pdf): 1 galón de gasolina equivale a 1.2 galones de GLP (122.33 vs 100.93 MJ/galón), así que 30 ÷ 1.2 = 25. Contraste: el DOE de EE. UU. da 27 % menos energía por galón de propano ([AFDC](https://afdc.energy.gov/fuels/properties)); un BYD S6 2.0 L en Lima rinde ~23 km/galón en ciudad ([Foros Perú](https://www.forosperu.net/temas/glp-y-gnv-cuantos-km-recorro-con-10-soles.681871/)); un taxista dice 40–45 km/galón de GLP frente a 55 de gasolina, es decir 73–82 % ([RPP](https://rpp.pe/lima/actualidad/conductores-expresan-malestar-por-elevado-precio-del-glp-mejor-usamos-gasolina-noticia-1364945)). Rango razonable: 22–27 km/galón. La misma tabla del Minem (1 galón de gasolina = 3.1 m³ de GNV) confirma los 10 km/m³ del GNV |
 | Velocidad promedio | 17.2 km/h | [TomTom Traffic Index 2025, Lima](https://www.tomtom.com/traffic-index/city/lima/): 10 km en 34 min 53 s |
 | Hora punta | 13.9 km/h mañana, 11.7 km/h noche | [AAP con datos TomTom 2025](https://aap.org.pe/tomtom-2025-lima-pierde-velocidad-y-se-ubica-quinta-a-nivel-mundial-ranking-tomtom-2025/) |
 | Consumo atascado (ralentí) | 1 L/h ≈ 0.26 galones/h | [km77](https://www.km77.com/revista/engendro-mecanico/consumo-coche-parado-motor-encendido/?amp=1): 0.5–1.2 L/h |

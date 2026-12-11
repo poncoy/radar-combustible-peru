@@ -51,6 +51,16 @@ Formato corto de ADR: contexto → decisión → consecuencia. Fecha entre paré
 - **Decisión:** si la ingesta falla, el workflow abre (o comenta) un issue con la etiqueta `ingesta-fallida` y el enlace al log.
 - **Consecuencia:** alerta visible, con historial y sin servicios externos.
 
+## D12. Respaldo permanente en GitHub Releases (2026-12-11)
+- **Contexto:** el archivo original vive 3 días en la base y 90 días como artifact; después se perdía.
+- **Decisión:** cada archivo nuevo se sube a un release mensual (`respaldo-AAAA-MM`) del mismo repositorio. Se descartó Backblaze B2: otra cuenta y otra credencial por un beneficio que aquí no hace falta.
+- **Consecuencia:** ~1.7 MB por archivo, unos 14 MB al día; sin costo mientras el repositorio sea público. Si crece, mover a B2.
+
+## D13. Repositorio recreado (2026-12-11)
+- **Contexto:** el primer commit llevaba una línea `Co-Authored-By` de Claude. Se reescribió la historia, pero GitHub conserva el commit huérfano y seguía mostrando a Claude como colaborador. Support no borra datos no sensibles.
+- **Decisión:** borrar y recrear el repositorio con el mismo nombre y subir el historial limpio.
+- **Consecuencia:** se perdió el historial de ejecuciones y los artifacts; Pages y el secreto `DATABASE_URL` se configuraron de nuevo. Regla: ningún commit lleva firma de Claude.
+
 ## Riesgos conocidos
 - **Programación de GitHub:** las corridas `schedule` pueden retrasarse o saltarse cuando GitHub está saturado (medido el 2026-12-11: entre la 1:00 a. m. y el mediodía de Lima se esperaban 4 corridas y corrió 1, con ~1.5 h de retraso). Mitigación: la vista `ops.monitoreo_corrida` muestra el tiempo entre corridas.
 - **Repositorio inactivo:** GitHub pausa los workflows programados tras 60 días sin actividad.

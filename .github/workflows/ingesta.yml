@@ -19,7 +19,7 @@ on:
         default: precios
 
 permissions:
-  contents: read
+  contents: write             # para publicar el respaldo permanente en Releases
   issues: write               # para abrir y cerrar el issue de alerta
 
 concurrency:                  # nunca dos ingestas a la vez sobre la misma base
@@ -60,6 +60,25 @@ jobs:
           path: data/respaldo/
           if-no-files-found: ignore
           retention-days: 90
+
+      - name: Respaldo permanente en Releases (un release por mes)
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Solo hay archivos si llegó uno NUEVO (hash distinto); si no, no hace nada.
+          mapfile -t ARCHIVOS < <(find data/respaldo -type f 2>/dev/null)
+          [ ${#ARCHIVOS[@]} -eq 0 ] && { echo "Sin archivos nuevos que respaldar"; exit 0; }
+          TAG="respaldo-$(TZ=America/Lima date +%Y-%m)"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" \
+            --title "Respaldo de archivos originales $(TZ=America/Lima date +%Y-%m)" \
+            --notes "Archivos originales de Osinergmin, copiados automáticamente por la ingesta. Nombre: fuente_AAAA-MM-DDTHHMM_hash.ext (hora de Lima)."
+          for F in "${ARCHIVOS[@]}"; do
+            DESTINO="/tmp/${FUENTE}_$(basename "$F")"
+            cp "$F" "$DESTINO"
+            gh release upload "$TAG" "$DESTINO" --clobber
+          done
 
       - name: Alerta - abrir issue si la ingesta falló
         if: failure()

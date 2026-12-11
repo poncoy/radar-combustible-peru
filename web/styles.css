@@ -138,3 +138,9 @@ body.mapa-grande #mapa { position: fixed; top: 0; left: 0; width: 100vw; height:
 .ruta-titulo { font-weight: 700; font-size: .72rem; color: var(--suave); margin-bottom: 2px; }
 
 .filtro-estado { flex-basis: 100%; margin: 2px 0 0; font-size: .82rem; font-weight: 600; background: #f6f8fa; border-left: 3px solid #1f2328; padding: 4px 8px; }
+
+.filtros[hidden] { display: none; }   /* display:flex ignoraba el atributo hidden y mostraba filtros vacíos */
+.filtros-mapa { display: none; background: #fff; border: 2px solid rgba(0,0,0,.25); border-radius: 6px; padding: 3px; gap: 3px; }
+.filtros-mapa button { border: 1px solid var(--borde); background: #fff; border-radius: 12px; padding: 4px 9px; font: 600 .8rem system-ui, sans-serif; cursor: pointer; }
+.filtros-mapa button.activo { background: #1f2328; color: #fff; border-color: #1f2328; }
+body.mapa-grande .filtros-mapa { display: flex; }

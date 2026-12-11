@@ -6,6 +6,9 @@ const LIMA = [-12.0464, -77.0428];
 const KM_MAX_FUERA_DE_ZONA = 40;            // más lejos que esto del centro de Lima = fuera de cobertura
 const MAX_LISTA = 20;
 const COMBUSTIBLE_INICIAL = "49";   // GLP vehicular
+// El GLP rinde menos por galón que la gasolina. Equivalencia energética OFICIAL del Minem
+// (RD 382-2021-MINEM/DGH): 1 galón de gasolina = 1.2 galones de GLP. 30 km/galón ÷ 1.2 = 25 km/galón.
+const RENDIMIENTO_PROPIO = { "49": { r: 25, nota: " Para GLP se sugiere 25 km por galón: según el Minem, 1 galón de gasolina equivale a 1.2 galones de GLP. En la práctica va de 22 a 27 según el motor." } };
 const COLOR = { verde: "#1a7f37", ambar: "#d4a017", rojo: "#cf222e", gris: "#9e9e9e", neutro: "#0969da" };
 
 // Textos y valores iniciales por unidad de venta (los valores son referencias aproximadas, editables).
@@ -196,9 +199,10 @@ function ajustarUnidad() {
   const u = unidadActual();
   $("etq-cantidad").textContent = u.cantidad;
   $("etq-rendimiento").textContent = u.rendimiento;
-  $("ayuda-auto").textContent = u.ayuda;
+  const propio = RENDIMIENTO_PROPIO[$("producto").value];
+  $("ayuda-auto").textContent = u.ayuda + (propio?.nota ?? "");
   $("cantidad").value = u.c;
-  $("rendimiento").value = u.r;
+  $("rendimiento").value = propio?.r ?? u.r;
   resumirAuto();
 }
 
@@ -411,6 +415,7 @@ function actualizar() {
     b.classList.toggle("activo", f === filtro);
     b.dataset.n = f === "todos" ? cerca.length : (porColor[f] ?? 0);
   }
+  for (const b of document.querySelectorAll(".filtros-mapa button")) b.classList.toggle("activo", b.dataset.f === filtro);
   const visibles = filtro === "todos" ? cerca : cerca.filter((g) => g.color === filtro);
   for (const g of visibles) marcarPrecio(g);
   if (estado.encuadrar) {
@@ -695,6 +700,24 @@ function agregarBotonAmpliar() {
     },
   });
   estado.mapa.addControl(new Control());
+
+  // Filtros flotantes: en mapa ampliado el panel izquierdo se oculta, así que se filtra desde aquí.
+  const Filtros = L.Control.extend({
+    options: { position: "topleft" },
+    onAdd() {
+      const caja = L.DomUtil.create("div", "filtros-mapa");
+      for (const [f, texto] of [["todos", "Todos"], ["verde", "🟢"], ["ambar", "🟡"], ["rojo", "🔴"]]) {
+        const b = L.DomUtil.create("button", "", caja);
+        b.type = "button";
+        b.dataset.f = f;
+        b.textContent = texto;
+        b.addEventListener("click", () => { estado.filtro = f; estado.encuadrar = true; actualizar(); });
+      }
+      L.DomEvent.disableClickPropagation(caja);
+      return caja;
+    },
+  });
+  estado.mapa.addControl(new Filtros());
 }
 
 // ---------- Mapa ----------
