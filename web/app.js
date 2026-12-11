@@ -182,7 +182,11 @@ async function iniciar() {
 function llenarCombustibles() {
   const sel = $("producto");
   const grupos = {};
-  for (const p of estado.datos.productos) {
+  // Orden pedido: gasolina, gasohol, GLP, GNV y al final el diésel (B5 y 2). Los códigos no listados van al final.
+  const ORDEN = ["124", "125", "126", "127", "49", "131", "40", "69"];
+  const rango = (c) => (ORDEN.includes(c) ? ORDEN.indexOf(c) : ORDEN.length);
+  const ordenados = [...estado.datos.productos].sort((a, b) => rango(a.codigo) - rango(b.codigo));
+  for (const p of ordenados) {
     if (!grupos[p.grupo]) sel.append((grupos[p.grupo] = Object.assign(document.createElement("optgroup"), { label: p.grupo })));
     grupos[p.grupo].append(new Option(p.nombre, p.codigo));
   }
