@@ -54,11 +54,23 @@ details label input { margin-top: 4px; }
 footer { font-size: .72rem; color: var(--suave); padding: 6px 16px; border-top: 1px solid var(--borde); background: #fff; }
 footer a { color: inherit; }
 
+/* Celular en vertical: el mapa queda arriba y SIEMPRE visible; el panel se desplaza debajo, dentro de la pantalla. */
 @media (max-width: 760px) {
-  body { height: auto; }
+  header { padding: 6px 12px; }
+  header h1 { font-size: 1.05rem; }
+  header p { display: none; }
   main { flex-direction: column; }
-  #panel { width: auto; border-right: 0; overflow: visible; }
-  #mapa { flex: none; height: 50vh; border-top: 1px solid var(--borde); }
+  #mapa { order: -1; flex: none; height: 38dvh; min-height: 200px; border-bottom: 1px solid var(--borde); }
+  #panel { flex: 1; min-height: 0; width: auto; border-right: 0; padding: 10px 12px; }
+  #pie { margin: 10px -12px -10px; }
+}
+
+/* Celular en horizontal (poca altura): sin encabezado, panel angosto a la izquierda y mapa grande a la derecha. */
+@media (max-height: 500px) and (min-width: 761px) {
+  header { display: none; }
+  #panel { width: 340px; padding: 8px 12px; }
+  #mapa { min-height: 0; }
+  #pie { margin: 10px -12px -8px; }
 }
 
 /* ---------- Etiquetas de precio en el mapa ---------- */

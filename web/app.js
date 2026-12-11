@@ -148,6 +148,12 @@ async function iniciar() {
   estado.datos = await r.json();
   for (const g of estado.datos.grifos) (estado.porDistrito[g.distrito] ??= []).push(g);
 
+  // En celular el pie de página va al final del panel, para que no le quite altura al mapa.
+  const pantallaChica = window.matchMedia("(max-width: 760px), (max-height: 500px)");
+  const ubicarPie = () => (pantallaChica.matches ? $("panel") : document.body).append($("pie"));
+  pantallaChica.addEventListener("change", ubicarPie);
+  ubicarPie();
+
   llenarCombustibles();
   llenarDistritos();
   pintarPie();
