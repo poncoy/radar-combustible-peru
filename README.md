@@ -10,6 +10,20 @@ Pipeline de datos que toma los precios oficiales de combustible de **Osinergmin*
 
 > 📎 **¿De dónde salen los números?** Cada supuesto de la web (rendimiento por combustible, velocidades, mantenimiento, valor del tiempo) tiene su fuente en la tabla [Supuestos y fuentes](#distancia-real-factor-de-rodeo-calibrado). Los rendimientos también se explican dentro de la web, en «Mi auto y mi carga».
 
+## 🔄 ¿Cada cuánto se actualizan los datos?
+
+| Dato | Frecuencia automática | Horas (Lima) |
+|---|---|---|
+| **Precios** de combustible | Cada 3 horas | 1:17 · 4:17 · 7:17 · 10:17 · 13:17 · 16:17 · 19:17 · 22:17 |
+| **Ubicación** de los grifos | Una vez por semana | Lunes 5:47 a. m. |
+| **Web** (mapa y listas) | Después de cada carga de precios exitosa | Pocos minutos después de cada carga |
+
+- Las horas son aproximadas: GitHub puede retrasar o saltar una ejecución programada cuando tiene mucha demanda. Si el archivo de Osinergmin no cambió, la carga termina en ~1 segundo sin tocar los datos.
+- **Osinergmin** publica sus precios en su propio ritmo; los grifos informan cada cambio y puede pasar un tiempo hasta que aparece. La web muestra siempre la fecha del último archivo y la fecha en que cada grifo informó su precio.
+- Cada ejecución queda registrada (hora, filas leídas, filas apartadas, errores) y se puede consultar en la pestaña **Actions** del repositorio o en la vista `ops.monitoreo_corrida`. Si una carga falla, se abre sola un issue de alerta.
+- El horario se cambia en una línea de [`.github/workflows/ingesta.yml`](.github/workflows/ingesta.yml) (`cron`, en hora UTC = Lima + 5 h).
+- **Costo de la base:** cada carga dura ~9 s en promedio y la base pesa ~66 MB; con 8 cargas al día queda muy por debajo de los límites del plan gratuito de Neon.
+
 Proyecto de portafolio, sin fines comerciales. Fuente de los datos: Osinergmin (ver [Fuentes](#fuentes)).
 
 ---
