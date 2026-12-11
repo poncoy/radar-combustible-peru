@@ -1,10 +1,12 @@
 # Radar de combustible Perú
 
-Pipeline de datos que toma los precios oficiales de combustible de **Osinergmin**, los valida, los cruza con la ubicación de cada grifo y los publica para una web que recomienda dónde cargar según el **ahorro neto** (precio menos el costo de desviarse).
+Pipeline de datos que toma los precios oficiales de combustible de **Osinergmin**, los valida, los cruza con la ubicación de cada grifo y los publica para una web que recomienda dónde cargar según el **precio final**: lo que cuesta el combustible más ir y volver (combustible, mantenimiento y tiempo).
 
 **🗺️ Web: https://poncoy.github.io/radar-combustible-peru/**
 
-> **Estado (2026-12-10) — MVP publicado:** mapa de grifos de Lima y Callao, semáforo de precios, recomendación por ahorro neto y «Cómo llegar», con datos oficiales actualizados automáticamente. Pendiente: app instalable en el celular, rutas reales (hoy la distancia es en línea recta) y más regiones.
+> **Estado (2026-12-11) — Entrega 1 completa:** web con mapa de Lima y Callao, precio final con traslado, Top 3 con rutas por calles, ranking por puesto y filtros por color; ingesta automática cada 3 h con calidad, cuarentena, monitoreo y alertas. Pendiente: app instalable en el celular, tráfico en vivo y más regiones.
+>
+> 📚 Documentación: [arquitectura y linaje](docs/arquitectura.md) · [diccionario de datos](docs/diccionario.md) · [calidad](docs/calidad.md) · [decisiones](docs/decisiones.md)
 
 Proyecto de portafolio, sin fines comerciales. Fuente de los datos: Osinergmin (ver [Fuentes](#fuentes)).
 
@@ -41,8 +43,24 @@ flowchart LR
 |---|---|---|
 | **bronze** | El archivo original (bytes exactos, 3 días) y las filas del último archivo en JSONB | Linaje y reprocesamiento. Si la fuente agrega columnas, no se pierde nada |
 | **silver** | Grifos con coordenadas, precio vigente tipado, cuarentena | Una sola versión limpia y validada |
-| **gold** | Historial de cambios de precio y vista de consumo | Lo que usa la web; el historial solo crece cuando un precio cambia |
-| **ops** | Corridas, resultados de calidad y migraciones aplicadas | Monitoreo y auditoría |
+| **gold** | Historial de cambios, vista de consumo y vistas analíticas | Lo que usa la web; el historial solo crece cuando un precio cambia |
+| **ops** | Corridas, resultados de calidad, migraciones y monitoreo | Monitoreo y auditoría |
+
+### SQL con funciones de ventana (`V009`)
+
+| Vista | Funciones | Responde |
+|---|---|---|
+| `gold.variacion_precio` | `LAG`, `ROW_NUMBER` | ¿Cuánto subió o bajó cada precio frente al anterior, y cada cuántos días cambia? |
+| `gold.ranking_distrito` | `RANK`, `PERCENT_RANK`, `MIN/AVG/COUNT OVER` | ¿Qué puesto ocupa cada grifo en su distrito y cuánto está sobre el más barato? |
+| `ops.monitoreo_corrida` | `LAG` | ¿Cayeron las filas frente a la corrida anterior? ¿Hubo huecos en la programación? |
+
+```sql
+-- Los 3 más baratos de cada distrito para gasohol regular
+SELECT distrito, puesto, razon_social, precio, sobre_el_mas_barato
+FROM gold.ranking_distrito
+WHERE cod_producto = '126' AND puesto <= 3
+ORDER BY distrito, puesto;
+```
 
 ### Código
 
@@ -60,7 +78,10 @@ src/
   publish.py           # exporta gold a web/data/precios.json
   respaldo.py          # copia de cada archivo nuevo fuera de la base
   migrar.py            # migraciones versionadas de la base
-.github/workflows/     # ci.yml (pruebas) e ingesta.yml (programada)
+  diccionario.py       # genera docs/diccionario.md desde los comentarios de la base
+.github/workflows/     # ci.yml (pruebas), ingesta.yml (programada) y publicar.yml (web)
+analisis/              # calibración del factor de rodeo con rutas reales
+docs/                  # arquitectura y linaje, diccionario, calidad, decisiones
 web/                   # index.html + app.js + styles.css (Leaflet, sin frameworks)
 sql/migraciones/       # V001__...sql, V002__...sql (se aplican una vez, en orden)
 tests/                 # pytest con muestras pequeñas y ficticias
@@ -128,7 +149,9 @@ Hallazgo clave: el campo `N` de ArcGIS coincide con `NRO_REGISTRO` del Excel, lo
 | `ingesta.yml` | Precios cada 3 h; coordenadas los lunes; o a mano ("Run workflow") | Aplica migraciones, ejecuta la fuente y respalda el archivo original como artifact (90 días) |
 | `publicar.yml` | Después de cada ingesta exitosa, o al cambiar la web | Exporta gold a JSON y publica la web en GitHub Pages |
 
-Corre en servidores de GitHub: no depende de una computadora encendida. La cadena de conexión está en *GitHub Secrets*. Si una corrida falla, queda en rojo, se registra en `ops.corrida` con el motivo y GitHub avisa por correo.
+Corre en servidores de GitHub: no depende de una computadora encendida. La cadena de conexión está en *GitHub Secrets*.
+
+**Monitoreo y alertas:** cada corrida queda en `ops.corrida` (vista `ops.monitoreo_corrida` para compararla con la anterior). Si una ingesta falla, el workflow **abre un issue** con la etiqueta `ingesta-fallida` y el enlace al log; si ya hay uno abierto, lo comenta. Cuando la ingesta vuelve a funcionar, **cierra el issue solo**.
 
 **Respaldo:** cada archivo nuevo se guarda en `data/respaldo/<fuente>/AAAA/MM/` (en local) y como artifact en GitHub (90 días), además de 3 días dentro de la base.
 
@@ -190,6 +213,7 @@ python -m src.migrar                             # crea o actualiza la base
 python -m src.pipeline grifos                    # coordenadas
 python -m src.pipeline precios                   # precios
 python -m src.publish                            # genera web/data/precios.json
+python -m src.diccionario                        # regenera docs/diccionario.md
 python -m http.server 8000 --directory web       # abrir http://localhost:8000
 ```
 
@@ -197,11 +221,7 @@ python -m http.server 8000 --directory web       # abrir http://localhost:8000
 
 ## Decisiones
 
-- **PostgreSQL en vez de un data warehouse:** el volumen es pequeño (miles de filas), y SQL con funciones de ventana basta. Costo US$0.
-- **Bronze en JSONB:** la fuente puede cambiar de columnas sin aviso; el contrato se valida en Python, no en la tabla.
-- **Bronze guarda el archivo original y solo las filas del último:** un Excel en filas JSONB ocupa ~25 MB y el original ~1.7 MB (medido). Guardar 3 días de filas (~300 MB) arriesgaba el plan gratis; con el original son ~20 MB y cualquier archivo se puede reprocesar. El historial real está en `gold.precio_historial`, que solo guarda cambios.
-- **El semáforo se calcula en el navegador:** depende del radio que elija el usuario.
-- **Sin coordenadas inventadas:** un grifo sin cruce se guarda, pero no se muestra en el mapa.
+Resumen en [docs/decisiones.md](docs/decisiones.md) (11 decisiones con contexto y consecuencia, y riesgos conocidos).
 
 ---
 

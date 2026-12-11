@@ -2,7 +2,8 @@
 # Horarios en UTC (Lima = UTC-5).
 #   precios: cada 3 h, minuto 17  -> si el Excel no cambió, termina como 'sin_cambios' en ~1 s
 #   grifos:  lunes 10:47 UTC (05:47 Lima)
-# Si un paso falla, la ejecución queda en rojo y GitHub avisa por correo.
+# Si un paso falla, abre (o comenta) un issue con la etiqueta 'ingesta-fallida' y el enlace al log.
+# Cuando vuelve a funcionar, cierra ese issue solo.
 name: Ingesta Osinergmin
 
 on:
@@ -19,6 +20,7 @@ on:
 
 permissions:
   contents: read
+  issues: write               # para abrir y cerrar el issue de alerta
 
 concurrency:                  # nunca dos ingestas a la vez sobre la misma base
   group: ingesta
@@ -33,10 +35,10 @@ jobs:
       FUENTE: ${{ github.event_name == 'workflow_dispatch' && inputs.fuente || (github.event.schedule == '47 10 * * 1' && 'grifos' || 'precios') }}
     steps:
       - name: Descargar el código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Instalar Python 3.13
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.13"
           cache: pip
@@ -52,9 +54,38 @@ jobs:
 
       - name: Respaldar archivo original (90 días)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: respaldo-${{ env.FUENTE }}-${{ github.run_id }}
           path: data/respaldo/
           if-no-files-found: ignore
           retention-days: 90
+
+      - name: Alerta - abrir issue si la ingesta falló
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          LOG: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create ingesta-fallida --color B60205 \
+            --description "La ingesta programada falló" 2>/dev/null || true
+          HORA=$(TZ=America/Lima date '+%Y-%m-%d %H:%M')
+          MSG=$(printf 'La ingesta de **%s** falló el %s (hora de Lima).\n\nLog: %s\n\nRevisar también `ops.monitoreo_corrida` en Neon.' "$FUENTE" "$HORA" "$LOG")
+          ABIERTO=$(gh issue list --label ingesta-fallida --state open --json number --jq '.[0].number')
+          if [ -n "$ABIERTO" ]; then
+            gh issue comment "$ABIERTO" --body "$MSG"
+          else
+            gh issue create --title "Ingesta fallida: $FUENTE" --label ingesta-fallida --body "$MSG"
+          fi
+
+      - name: Alerta - cerrar el issue si ya se recuperó
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          LOG: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          for N in $(gh issue list --label ingesta-fallida --state open --json number --jq '.[].number'); do
+            gh issue close "$N" --comment "Se recuperó: la ingesta de $FUENTE funcionó de nuevo. Log: $LOG"
+          done

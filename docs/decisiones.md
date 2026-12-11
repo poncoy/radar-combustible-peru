@@ -1,0 +1,57 @@
+# Decisiones de diseño
+
+Formato corto de ADR: contexto → decisión → consecuencia. Fecha entre paréntesis.
+
+## D1. PostgreSQL (Neon) en vez de un data warehouse (2026-12-10)
+- **Contexto:** ~20 mil filas por archivo, presupuesto US$0.
+- **Decisión:** Neon PostgreSQL, plan gratuito.
+- **Consecuencia:** SQL con funciones de ventana basta para el análisis. La Entrega 2 lleva el mismo modelo a Databricks.
+
+## D2. Bronze en JSONB + archivo original (2026-12-10)
+- **Contexto:** Osinergmin puede cambiar columnas sin aviso. Un Excel en filas JSONB ocupa ~25 MB; el original, ~1.7 MB (medido).
+- **Decisión:** el contrato se valida en Python; bronze guarda el archivo original 3 días y las filas solo del último archivo. Respaldo de 90 días como artifact de GitHub.
+- **Consecuencia:** la base se mantiene en ~60–70 MB y cualquier archivo se puede reprocesar.
+
+## D3. Historial que solo guarda cambios (2026-12-10)
+- **Decisión:** `gold.precio_historial` inserta una fila solo cuando el precio cambia.
+- **Consecuencia:** serie real para las Entregas 2 y 3 sin llenar el plan gratis.
+
+## D4. Cruce de ubicación sin inventar coordenadas (2026-12-10)
+- **Decisión:** prioridad `nro_registro` → `codigo_osinerg` → RUC + dirección normalizada → sin cruce. Coordenadas fuera de su región se anulan.
+- **Consecuencia:** 899 de 906 grifos de Lima y Callao con ubicación; los demás no salen en el mapa.
+
+## D5. Migraciones versionadas propias (2026-12-10)
+- **Decisión:** `sql/migraciones/VNNN__*.sql` + `src/migrar.py` con checksum (como Flyway, en 50 líneas).
+- **Consecuencia:** el esquema se reproduce en cualquier base; una migración aplicada no se edita.
+
+## D6. Web estática en GitHub Pages (2026-12-10)
+- **Decisión:** gold se exporta a un JSON (~340 KB) y la web lo lee; sin servidor.
+- **Consecuencia:** US$0 y https gratis. Límite: Pages no es para un negocio; sirve para un portafolio.
+
+## D7. Nombres públicos de combustibles en la base (2026-12-10)
+- **Contexto:** «GASOHOL 90 PLUS» o «GAS NATURAL VEHICULAR» no los entiende el usuario final.
+- **Decisión:** `silver.producto.nombre_publico` (migración V008); la web no tiene nombres escritos a mano.
+
+## D8. Distancia por calles con un factor de rodeo calibrado (2026-12-10)
+- **Contexto:** la línea recta subestima el camino real.
+- **Decisión:** muestra estratificada de 436 rutas reales con OSRM (`analisis/factor_rodeo.py`): ×1.33 a ×1.59 según la distancia.
+- **Consecuencia:** el error medio de distancia baja de 32 % a 16 %.
+
+## D9. Precio final con traslado, con supuestos citados (2026-12-11)
+- **Contexto:** el usuario quiere saber si conviene ir más lejos, como un buscador de vuelos con todo incluido.
+- **Decisión:** `precio_final = (surtidor + combustible ida y vuelta + mantenimiento + tiempo × valor de la hora) ÷ cantidad`. Velocidades de TomTom 2025, rendimiento de reportes de taxistas, ingreso promedio del INEI; todo editable por el usuario.
+- **Consecuencia:** ranking, colores y Top 3 usan el mismo criterio. Los supuestos sin fuente (antigüedad del auto) están marcados como tales.
+
+## D10. Rutas con OSRM y no con Google Maps (2026-12-11)
+- **Contexto:** la API de datos de Google es de pago y exige una clave que no puede ir en una web estática.
+- **Decisión:** OSRM (OpenStreetMap, gratis) para el trazo y los km; Google Maps solo como enlace para ver el tráfico real.
+- **Consecuencia:** el tiempo es una estimación por hora del día, no tráfico en vivo. El servidor público de OSRM es de demostración: con muchos usuarios habría que montar uno propio.
+
+## D11. Alertas como issues de GitHub (2026-12-11)
+- **Decisión:** si la ingesta falla, el workflow abre (o comenta) un issue con la etiqueta `ingesta-fallida` y el enlace al log.
+- **Consecuencia:** alerta visible, con historial y sin servicios externos.
+
+## Riesgos conocidos
+- **Programación de GitHub:** las corridas `schedule` pueden retrasarse o saltarse cuando GitHub está saturado (medido el 2026-12-11: entre la 1:00 a. m. y el mediodía de Lima se esperaban 4 corridas y corrió 1, con ~1.5 h de retraso). Mitigación: la vista `ops.monitoreo_corrida` muestra el tiempo entre corridas.
+- **Repositorio inactivo:** GitHub pausa los workflows programados tras 60 días sin actividad.
+- **Fuente única:** si Osinergmin cambia la URL o el formato, la corrida se bloquea (regla 1) y abre un issue.
