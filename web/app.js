@@ -845,6 +845,9 @@ function globo(g) {
   return div;
 }
 
+/** Lo reemplaza el workflow «Publicar web» con la hora de la publicación; en local queda el texto tal cual. */
+const WEB_ACTUALIZADA = "__FECHA_WEB__";
+
 function pintarPie() {
   const m = estado.datos.meta;
   const f = (iso) => (iso ? new Date(iso).toLocaleString("es-PE", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Lima" }) : "—");
@@ -852,6 +855,7 @@ function pintarPie() {
   $("pie").innerHTML =
     `Precios oficiales publicados por Osinergmin el <b>${f(m.archivo_fuente_modificado)}</b> · ` +
     `revisado por última vez el ${f(m.ultima_corrida)} · ` +
+    (WEB_ACTUALIZADA.startsWith("__") ? "" : `Web actualizada el ${f(WEB_ACTUALIZADA)} · `) +
     `Distancias en línea recta: confirma el precio en el grifo. · Fuentes: ${fuentes} · ` +
     `<a href="https://github.com/poncoy/radar-combustible-peru" target="_blank" rel="noopener">Cómo está hecho</a>`;
 }

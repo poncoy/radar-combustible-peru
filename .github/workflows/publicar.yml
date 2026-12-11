@@ -50,6 +50,9 @@ jobs:
       - name: Versionar archivos (evita que el navegador use una copia vieja)
         run: sed -i "s/__VERSION__/${GITHUB_SHA::7}/g" web/index.html
 
+      - name: Fecha de esta versión de la web
+        run: sed -i "s/__FECHA_WEB__/$(date -u +%Y-%m-%dT%H:%M:%SZ)/" web/app.js
+
       - name: Preparar sitio
         uses: actions/upload-pages-artifact@v5
         with:
