@@ -55,7 +55,8 @@ footer { font-size: .72rem; color: var(--suave); padding: 6px 16px; border-top: 
 footer a { color: inherit; }
 
 /* Celular en vertical: el mapa queda arriba y SIEMPRE visible; el panel se desplaza debajo, dentro de la pantalla. */
-@media (max-width: 760px) {
+/* Celular en vertical: mapa arriba y panel debajo. */
+@media (max-width: 760px) and (min-height: 501px) {
   header { padding: 6px 12px; }
   header h1 { font-size: 1.05rem; }
   header p { display: none; }
@@ -63,7 +64,10 @@ footer a { color: inherit; }
   #mapa { order: -1; flex: none; height: 42dvh; min-height: 200px; border-bottom: 1px solid var(--borde); }
   #panel { flex: 1; min-height: 0; width: auto; border-right: 0; padding: 10px 12px; }
   #pie { margin: 10px -12px -10px; }
+}
 
+/* Celular en vertical u horizontal: controles compactos, sin títulos ni ayudas, y etiquetas de ruta cortas. */
+@media (max-width: 760px), (max-height: 500px) {
   /* Controles compactos: combustible y distancia en una fila; ubicación y distrito en otra. Sin títulos ni ayudas. */
   .controles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
   .controles .paso { margin: 0; padding: 6px; border-radius: 8px; min-width: 0; }
@@ -77,7 +81,7 @@ footer a { color: inherit; }
 }
 
 /* Celular en horizontal (poca altura): sin encabezado, panel angosto a la izquierda y mapa grande a la derecha. */
-@media (max-height: 500px) and (min-width: 761px) {
+@media (max-height: 500px) {
   header { display: none; }
   #panel { width: 340px; padding: 8px 12px; }
   #mapa { min-height: 0; }

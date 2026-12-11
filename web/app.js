@@ -426,7 +426,7 @@ function actualizar() {
   for (const g of visibles) marcarPrecio(g);
   if (estado.encuadrar) {
     const puntos = [estado.ubicacion, ...visibles.slice(0, 3).map((g) => [g.lat, g.lon])];
-    const chico = window.matchMedia("(max-width: 760px)").matches;   // en celular: más aire y menos zoom para que quepan las etiquetas
+    const chico = window.matchMedia("(max-width: 760px), (max-height: 500px)").matches;   // en celular: más aire y menos zoom para que quepan las etiquetas
     estado.mapa.invalidateSize();   // el alto del mapa cambia con la barra de Safari
     estado.mapa.fitBounds(puntos, { padding: chico ? [90, 45] : [50, 50], maxZoom: chico ? 15 : 16, animate: false });
     estado.encuadrar = false;
@@ -492,13 +492,13 @@ function tarjeta(g) {
     try { await verRuta(g); b.textContent = "🗺️ Ruta dibujada en el mapa"; }
     catch { b.textContent = "No se pudo calcular ahora; intenta de nuevo"; }
     b.disabled = false;
-    if (window.matchMedia("(max-width: 760px)").matches) $("mapa").scrollIntoView({ behavior: "smooth" });
+    if (window.matchMedia("(max-width: 760px) and (min-height: 501px)").matches) $("mapa").scrollIntoView({ behavior: "smooth" });
   });
   li.addEventListener("click", (e) => {
     if (e.target.closest("a, button")) return;
     estado.mapa.setView([g.lat, g.lon], 16, { animate: false });   // sin animación: el globo
     estado.marcas[g.id]?.openPopup();                               // se acomoda dentro del mapa
-    if (window.matchMedia("(max-width: 760px)").matches) $("mapa").scrollIntoView({ behavior: "smooth" });
+    if (window.matchMedia("(max-width: 760px) and (min-height: 501px)").matches) $("mapa").scrollIntoView({ behavior: "smooth" });
   });
   return li;
 }
