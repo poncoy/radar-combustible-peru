@@ -234,7 +234,7 @@ function pedirUbicacion() {
   boton.disabled = true;
   boton.textContent = "Buscando tu ubicación…";
   avisar("");
-  const terminar = () => { boton.disabled = false; boton.textContent = "📍 Usar mi ubicación actual"; };
+  const terminar = () => { boton.disabled = false; boton.textContent = "📍 Mi ubicación"; };
 
   navigator.geolocation.getCurrentPosition(
     (pos) => {
@@ -249,7 +249,7 @@ function pedirUbicacion() {
     (error) => {
       terminar();
       const motivos = {
-        1: "No se dio permiso para usar tu ubicación. Puedes activarlo desde el candado 🔒 junto a la dirección de la página, o elegir tu distrito.",
+        1: "No se dio permiso para usar tu ubicación. En iPhone: toca ᴀA o ≡ junto a la dirección → Ajustes del sitio web → Ubicación → Permitir. En Android: candado 🔒 → Permisos → Ubicación. O elige tu distrito.",
         2: "Tu dispositivo no pudo determinar dónde estás (revisa que la localización esté activada). Mientras tanto, elige tu distrito.",
         3: "La ubicación tardó demasiado. Intenta de nuevo o elige tu distrito.",
       };
@@ -268,7 +268,7 @@ function elegirDistrito() {
 
 function fijarUbicacion(punto, zoom) {
   estado.ubicacion = punto;
-  if (zoom) estado.mapa.setView(punto, zoom);
+  if (zoom) estado.mapa.setView(punto, zoom, { animate: false });   // sin animar: Safari ignora el encuadre si llega a mitad de otra animación
   estado.encuadrar = true;          // al cambiar de lugar, el mapa muestra tu punto y el Top 3
   actualizar();
 }
@@ -426,7 +426,9 @@ function actualizar() {
   for (const g of visibles) marcarPrecio(g);
   if (estado.encuadrar) {
     const puntos = [estado.ubicacion, ...visibles.slice(0, 3).map((g) => [g.lat, g.lon])];
-    estado.mapa.fitBounds(puntos, { padding: [50, 50], maxZoom: 16 });
+    const chico = window.matchMedia("(max-width: 760px)").matches;   // en celular: más aire y menos zoom para que quepan las etiquetas
+    estado.mapa.invalidateSize();   // el alto del mapa cambia con la barra de Safari
+    estado.mapa.fitBounds(puntos, { padding: chico ? [90, 45] : [50, 50], maxZoom: chico ? 15 : 16, animate: false });
     estado.encuadrar = false;
   }
   dibujarRutas(visibles.slice(0, 3));
@@ -596,7 +598,7 @@ function filaRuta(ruta, g, icono) {
   const km = ruta.distance / 1000;
   const c = costear(g.precio, km);
   return `${icono} <b>~${Math.round(c.minIdaVuelta / 2)} min</b> · ${km.toFixed(1)} km · ` +
-         `llegar y volver: <b>${soles(c.total - c.surtidor)}</b>`;
+         `<span class="det">llegar y volver: </span><b>${soles(c.total - c.surtidor)}</b>`;
 }
 
 function etiquetar(coords, html, capa = estado.rutas) {

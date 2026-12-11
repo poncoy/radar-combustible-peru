@@ -60,9 +60,20 @@ footer a { color: inherit; }
   header h1 { font-size: 1.05rem; }
   header p { display: none; }
   main { flex-direction: column; }
-  #mapa { order: -1; flex: none; height: 38dvh; min-height: 200px; border-bottom: 1px solid var(--borde); }
+  #mapa { order: -1; flex: none; height: 42dvh; min-height: 200px; border-bottom: 1px solid var(--borde); }
   #panel { flex: 1; min-height: 0; width: auto; border-right: 0; padding: 10px 12px; }
   #pie { margin: 10px -12px -10px; }
+
+  /* Controles compactos: combustible y distancia en una fila; ubicación y distrito en otra. Sin títulos ni ayudas. */
+  .controles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+  .controles .paso { margin: 0; padding: 6px; border-radius: 8px; min-width: 0; }
+  .controles .paso h2, .controles .paso .ayuda, .controles .separador { display: none; }
+  .controles .paso:nth-child(1) { order: 1; }
+  .controles .paso:nth-child(3) { order: 2; }
+  .controles .paso:nth-child(2) { order: 3; grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .controles .aviso { grid-column: 1 / -1; margin: 0; }
+  .controles select, .controles #ubicarme { padding: 7px 8px; font-size: .95rem; }
+  .ruta-etq .det { display: none; }              /* etiqueta corta: «~12 min · 3.4 km · S/ 7.71» */
 }
 
 /* Celular en horizontal (poca altura): sin encabezado, panel angosto a la izquierda y mapa grande a la derecha. */

@@ -17,6 +17,7 @@
 
   <main>
     <aside id="panel">
+      <div class="controles">
       <section class="paso">
         <h2><span class="num">1</span> ¿Qué combustible usa tu vehículo?</h2>
         <select id="producto" aria-label="Combustible"></select>
@@ -24,7 +25,7 @@
 
       <section class="paso">
         <h2><span class="num">2</span> ¿Dónde estás?</h2>
-        <button id="ubicarme" type="button">📍 Usar mi ubicación actual</button>
+        <button id="ubicarme" type="button">📍 Mi ubicación</button>
         <div class="separador">o</div>
         <select id="distrito" aria-label="Distrito">
           <option value="">Elige tu distrito…</option>
@@ -36,13 +37,14 @@
       <section class="paso">
         <h2><span class="num">3</span> ¿Hasta qué distancia irías a cargar?</h2>
         <select id="radio" aria-label="Distancia máxima">
-          <option value="1">Hasta 1 km — solo muy cerca</option>
-          <option value="3" selected>Hasta 3 km — recomendado</option>
-          <option value="5">Hasta 5 km — si cargas bastante</option>
-          <option value="10">Hasta 10 km — para tanques grandes</option>
+          <option value="1">Hasta 1 km</option>
+          <option value="3" selected>Hasta 3 km ★</option>
+          <option value="5">Hasta 5 km</option>
+          <option value="10">Hasta 10 km</option>
         </select>
-        <p class="ayuda">Un grifo más lejano puede convenir si lo que ahorras en el precio compensa el combustible que gastas en llegar.</p>
+        <p class="ayuda">Un grifo más lejano puede convenir si lo que ahorras en el precio compensa el combustible que gastas en llegar. ★ = recomendado. 1 km: solo muy cerca; 5 km: si cargas bastante; 10 km: para tanques grandes.</p>
       </section>
+      </div>
 
       <details class="paso" id="auto">
         <summary>🚗 Mi auto y mi carga <span id="resumen-auto"></span></summary>
