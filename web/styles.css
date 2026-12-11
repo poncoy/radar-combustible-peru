@@ -136,3 +136,5 @@ body.mapa-grande #mapa { position: fixed; top: 0; left: 0; width: 100vw; height:
             font-size: .75rem; line-height: 1.3; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
 .ruta-etq::before { display: none; }
 .ruta-titulo { font-weight: 700; font-size: .72rem; color: var(--suave); margin-bottom: 2px; }
+
+.filtro-estado { flex-basis: 100%; margin: 2px 0 0; font-size: .82rem; font-weight: 600; background: #f6f8fa; border-left: 3px solid #1f2328; padding: 4px 8px; }

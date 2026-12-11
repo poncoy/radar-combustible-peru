@@ -5,6 +5,7 @@
 const LIMA = [-12.0464, -77.0428];
 const KM_MAX_FUERA_DE_ZONA = 40;            // más lejos que esto del centro de Lima = fuera de cobertura
 const MAX_LISTA = 20;
+const COMBUSTIBLE_INICIAL = "49";   // GLP vehicular
 const COLOR = { verde: "#1a7f37", ambar: "#d4a017", rojo: "#cf222e", gris: "#9e9e9e", neutro: "#0969da" };
 
 // Textos y valores iniciales por unidad de venta (los valores son referencias aproximadas, editables).
@@ -160,10 +161,12 @@ async function iniciar() {
       estado.filtro = b.dataset.f;
       estado.encuadrar = true;
       actualizar();
+      $("filtro-estado").scrollIntoView({ block: "nearest" });
     });
   }
   estado.mapa.on("click", (e) => { $("distrito").value = ""; fijarUbicacion([e.latlng.lat, e.latlng.lng]); });
   actualizar();
+  pedirUbicacion();                 // al abrir, intenta ubicarte solo; si no hay permiso, se elige el distrito
 }
 
 function llenarCombustibles() {
@@ -173,7 +176,8 @@ function llenarCombustibles() {
     if (!grupos[p.grupo]) sel.append((grupos[p.grupo] = Object.assign(document.createElement("optgroup"), { label: p.grupo })));
     grupos[p.grupo].append(new Option(p.nombre, p.codigo));
   }
-  sel.value = estado.datos.productos.some((p) => p.codigo === "126") ? "126" : estado.datos.productos[0].codigo;
+  // GLP vehicular por defecto (código 49); si no existe en los datos, el primero de la lista.
+  sel.value = estado.datos.productos.some((p) => p.codigo === COMBUSTIBLE_INICIAL) ? COMBUSTIBLE_INICIAL : estado.datos.productos[0].codigo;
 }
 
 function llenarDistritos() {
@@ -430,6 +434,10 @@ function actualizar() {
       ` — ${soles(mejor.precio)}, ahorras ${soles(mejor.ahorro)} aunque esté más lejos.`);
     $("estado").append(linea);
   }
+  const mostrados = Math.min(visibles.length, MAX_LISTA);
+  $("filtro-estado").textContent = filtro === "todos"
+    ? `Mostrando los ${mostrados} más convenientes de ${cerca.length}, de mejor a peor: primero los 🟢, luego los 🟡 y al final los 🔴.`
+    : `Mostrando solo los ${NOMBRE_GRUPO[filtro]}: ${mostrados} de ${visibles.length}${visibles.length > mostrados ? " (los más convenientes)" : ""}. Los demás colores están ocultos en la lista y el mapa.`;
   if (!visibles.length) $("lista").innerHTML = `<li>No hay grifos ${NOMBRE_GRUPO[filtro]} a menos de ${radio} km.</li>`;
   for (const g of visibles.slice(0, MAX_LISTA)) $("lista").append(tarjeta(g));
 }
