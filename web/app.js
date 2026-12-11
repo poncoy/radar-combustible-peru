@@ -169,8 +169,9 @@ async function iniciar() {
     b.addEventListener("click", () => {
       estado.filtro = b.dataset.f;
       estado.encuadrar = true;
+      $("todos").open = true;
       actualizar();
-      $("filtro-estado").scrollIntoView({ block: "nearest" });
+      $("todos").scrollIntoView({ block: "nearest" });
     });
   }
   estado.mapa.on("click", (e) => { $("distrito").value = ""; fijarUbicacion([e.latlng.lat, e.latlng.lng]); });
@@ -336,6 +337,7 @@ function actualizar() {
   estado.marcas = {};
   estado.calculo = {};
   $("lista").innerHTML = "";
+  $("podio-lista").innerHTML = "";
 
   // Zona del radio: todos los grifos cerca (para comparar cualquier combustible)
   estado.zonaRadio = estado.ubicacion
@@ -352,6 +354,7 @@ function actualizar() {
 
   const hayUbicacion = Boolean(estado.ubicacion);
   $("explicacion").hidden = $("leyenda").hidden = $("filtros").hidden = !hayUbicacion;
+  $("hero").hidden = $("podio").hidden = $("todos").hidden = $("como").hidden = !hayUbicacion;
 
   if (!hayUbicacion) {
     for (const g of conProducto) marcarPunto(g);
@@ -380,6 +383,7 @@ function actualizar() {
   if (cerca.length === 0) {
     $("estado").textContent = `No encontramos grifos con ${productoActual().nombre} a menos de ${radio} km. Prueba con una distancia mayor (paso 3).`;
     $("explicacion").hidden = $("leyenda").hidden = $("filtros").hidden = true;
+    $("hero").hidden = $("podio").hidden = $("todos").hidden = $("como").hidden = true;
     return;
   }
 
@@ -432,22 +436,14 @@ function actualizar() {
     estado.encuadrar = false;
   }
   dibujarRutas(visibles.slice(0, 3));
-  $("estado").innerHTML = "";
-  $("estado").append(
-    `Hay ${cerca.length} grifos a menos de ${radio} km. El más cercano es `,
-    Object.assign(document.createElement("b"), { textContent: referencia.nombre }),
-    ` (${soles(referencia.precio)}, ≈ ${referencia.km.toFixed(1)} km por calles).`
-  );
-  const mejor = cerca.find((g) => g.medalla === MEDALLAS[0]);
-  if (mejor && !mejor.esReferencia) {
-    const linea = document.createElement("div");
-    linea.className = "mejor";
-    linea.append("🥇 Te conviene más: ",
-      Object.assign(document.createElement("b"), { textContent: mejor.nombre }),
-      ` — ${soles(mejor.precio)}, ahorras ${soles(mejor.ahorro)} aunque esté más lejos.`);
-    $("estado").append(linea);
-  }
+  $("estado").textContent = `${cerca.length} grifos a menos de ${radio} km, con ${productoActual().nombre}.`;
+  pintarHero(visibles[0], filtro);
+  $("hero").hidden = !visibles.length;
+  $("podio").hidden = visibles.length < 2;
+  $("podio-lista").innerHTML = "";
+  for (const g of visibles.slice(0, 3)) $("podio-lista").append(filaPodio(g));
   const mostrados = Math.min(visibles.length, MAX_LISTA);
+  $("todos-resumen").textContent = mostrados === visibles.length ? `Ver los ${mostrados} grifos` : `Ver los ${mostrados} más convenientes de ${visibles.length}`;
   $("filtro-estado").textContent = filtro === "todos"
     ? `Mostrando los ${mostrados} más convenientes de ${cerca.length}, de mejor a peor: primero los 🟢, luego los 🟡 y al final los 🔴.`
     : `Mostrando solo los ${NOMBRE_GRUPO[filtro]}: ${mostrados} de ${visibles.length}${visibles.length > mostrados ? " (los más convenientes)" : ""}. Los demás colores están ocultos en la lista y el mapa.`;
@@ -460,6 +456,61 @@ function textoAhorro(g) {
   if (g.esReferencia) return ["Es el más cercano", "neutro"];
   if (g.ahorro >= 0.005) return [`Ahorras ${soles(g.ahorro)}`, "positivo"];
   return [`Te cuesta ${soles(g.ahorro)} más`, "negativo"];
+}
+
+/** Tarjeta grande con el grifo que más te conviene: lo esencial en una mirada. */
+function pintarHero(g, filtro) {
+  const hero = $("hero");
+  hero.innerHTML = "";
+  if (!g) return;
+  const u = unidadActual();
+  const [ahorro, clase] = textoAhorro(g);
+  hero.innerHTML = `
+    <div class="hero-etq"></div>
+    <div class="hero-nombre"></div>
+    <div class="hero-precio"><b>${soles(g.precioFinal)}</b> <small>precio final por ${u.sing}</small></div>
+    <div class="ahorro ${clase}"></div>
+    <div class="detalle hero-det"></div>
+    <div class="fila hero-acc">
+      <a class="llegar" target="_blank" rel="noopener"
+         href="https://www.google.com/maps/dir/?api=1&destination=${g.lat},${g.lon}">Cómo llegar ↗</a>
+      <button type="button" class="btn-simular btn-ruta">🗺️ Ver ruta y costo</button>
+    </div>`;
+  hero.querySelector(".hero-etq").textContent = filtro === "todos" ? "Te conviene más" : `Mejor entre los ${NOMBRE_GRUPO[filtro]}`;
+  hero.querySelector(".hero-nombre").textContent = g.nombre;
+  hero.querySelector(".ahorro").textContent = clase === "positivo" ? `${ahorro} frente al más cercano` : ahorro;
+  hero.querySelector(".hero-det").textContent =
+    `≈ ${g.km.toFixed(1)} km · ~${Math.round(g.minIdaVuelta / 2)} min de ida · ${soles(g.precio)} en el surtidor · ${nombrePropio(g.distrito)}`;
+  conectarRuta(hero.querySelector(".btn-ruta"), g, "🗺️ Ver ruta y costo");
+}
+
+/** Fila corta del podio: puesto, nombre, distancia/tiempo y precio final. */
+function filaPodio(g) {
+  const li = document.createElement("li");
+  li.innerHTML = `<span class="medalla">${g.medalla ?? g.puesto}</span>
+    <span class="podio-txt"><b class="podio-nombre"></b><small class="podio-det"></small></span>
+    <span class="podio-precio"><b>${soles(g.precioFinal)}</b><small>final</small></span>`;
+  li.querySelector(".podio-nombre").textContent = g.nombre;
+  li.querySelector(".podio-det").textContent = `${g.km.toFixed(1)} km · ~${Math.round(g.minIdaVuelta / 2)} min`;
+  li.addEventListener("click", () => {
+    estado.mapa.setView([g.lat, g.lon], 16, { animate: false });
+    estado.marcas[g.id]?.openPopup();
+    if (window.matchMedia("(max-width: 760px) and (min-height: 501px)").matches) $("mapa").scrollIntoView({ behavior: "smooth" });
+  });
+  return li;
+}
+
+/** Botón «Ver ruta y costo»: dibuja la ruta de ese grifo en el mapa. */
+function conectarRuta(boton, g, textoInicial) {
+  boton.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const b = e.currentTarget;
+    b.disabled = true; b.textContent = "Calculando ruta…";
+    try { await verRuta(g); b.textContent = "🗺️ Ruta dibujada en el mapa"; }
+    catch { b.textContent = "No se pudo calcular ahora; intenta de nuevo"; }
+    b.disabled = false;
+    if (window.matchMedia("(max-width: 760px) and (min-height: 501px)").matches) $("mapa").scrollIntoView({ behavior: "smooth" });
+  });
 }
 
 function tarjeta(g) {
@@ -719,7 +770,7 @@ function agregarBotonAmpliar() {
         b.type = "button";
         b.dataset.f = f;
         b.textContent = texto;
-        b.addEventListener("click", () => { estado.filtro = f; estado.encuadrar = true; actualizar(); });
+        b.addEventListener("click", () => { estado.filtro = f; estado.encuadrar = true; $("todos").open = true; actualizar(); });
       }
       L.DomEvent.disableClickPropagation(caja);
       return caja;

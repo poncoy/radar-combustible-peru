@@ -102,34 +102,45 @@
       <section id="resultados">
         <h2>Grifos que más te convienen</h2>
         <p id="estado">Indica dónde estás (paso 2) para ver los grifos que más te convienen.</p>
-        <p class="ayuda" id="explicacion" hidden>
-          Ordenados por <b>precio final</b>, como un buscador de vuelos con todo incluido:
-          precio del surtidor + combustible para ir y volver + tu tiempo, por galón (o m³).
-          Las distancias son <b>por calles</b>, estimadas con un factor calibrado con rutas reales de Lima.
-        </p>
-        <p class="leyenda" id="leyenda" hidden>
-          🥇🥈🥉 = los 3 que más te convienen. <b>El número en cada precio es su puesto</b>:
-          1 = el que más te conviene, ya contando precio, combustible para llegar y tu tiempo.<br>
-          Las <b>rutas</b> del mapa llevan el color de su grifo (🟢 conviene, 🟡 regular, 🔴 caro).
-          Para ver cuánto te costaría ir a cualquier grifo, toca «🗺️ Ver ruta y costo».<br>
-          Los precios del mapa son <b>precios finales</b> (con el traslado). Colores: tercio más barato,
-          medio y más caro de tu círculo; si cambias de lugar, cambian.<br>
-          <span class="punto verde"></span>más barato
-          <span class="punto ambar"></span>intermedio
-          <span class="punto rojo"></span>más caro
-          <span class="punto gris"></span>precio antiguo: el grifo no lo actualiza hace más de 15 días (puede haber cambiado; sí vende ese combustible)
-        </p>
+        <div id="hero" class="hero" hidden></div>
         <div id="filtros" class="filtros" hidden>
           <span>Ver solo:</span>
           <button type="button" data-f="todos" class="activo">Todos</button>
           <button type="button" data-f="verde">🟢 Baratos</button>
           <button type="button" data-f="ambar">🟡 Medios</button>
           <button type="button" data-f="rojo">🔴 Caros</button>
+        </div>
+        <details id="podio" class="plegable" hidden>
+          <summary>Ver los 3 mejores</summary>
+          <ol id="podio-lista" class="podio"></ol>
+        </details>
+        <details id="todos" class="plegable" hidden>
+          <summary id="todos-resumen">Ver todos los grifos</summary>
           <p id="filtro-estado" class="filtro-estado" role="status"></p>
+          <ol id="lista"></ol>
+        </details>
+        <details id="como" class="plegable" hidden>
+          <summary>¿Cómo se calcula?</summary>
+          <p class="ayuda" id="explicacion" hidden>
+            Ordenados por <b>precio final</b>, como un buscador de vuelos con todo incluido:
+            precio del surtidor + combustible para ir y volver + tu tiempo, por galón (o m³).
+            Las distancias son <b>por calles</b>, estimadas con un factor calibrado con rutas reales de Lima.
+          </p>
+          <p class="leyenda" id="leyenda" hidden>
+            🥇🥈🥉 = los 3 que más te convienen. <b>El número en cada precio es su puesto</b>:
+            1 = el que más te conviene, ya contando precio, combustible para llegar y tu tiempo.<br>
+            Las <b>rutas</b> del mapa llevan el color de su grifo (🟢 conviene, 🟡 regular, 🔴 caro).
+            Para ver cuánto te costaría ir a cualquier grifo, toca «🗺️ Ver ruta y costo».<br>
+            Los precios del mapa son <b>precios finales</b> (con el traslado). Colores: tercio más barato,
+            medio y más caro de tu círculo; si cambias de lugar, cambian.<br>
+            <span class="punto verde"></span>más barato
+            <span class="punto ambar"></span>intermedio
+            <span class="punto rojo"></span>más caro
+            <span class="punto gris"></span>precio antiguo: el grifo no lo actualiza hace más de 15 días (puede haber cambiado; sí vende ese combustible)
+          </p>
           <p class="ayuda">Si no puedes ir lejos (poco combustible), filtra por color o elige una distancia
             menor en el paso 3: verás cuál es el mejor dentro de ese grupo.</p>
-        </div>
-        <ol id="lista"></ol>
+        </details>
       </section>
     </aside>
 

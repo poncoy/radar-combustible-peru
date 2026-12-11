@@ -171,3 +171,32 @@ body.mapa-grande #mapa { position: fixed; top: 0; left: 0; width: 100vw; height:
 .filtros-mapa button { border: 1px solid var(--borde); background: #fff; border-radius: 12px; padding: 4px 9px; font: 600 .8rem system-ui, sans-serif; cursor: pointer; }
 .filtros-mapa button.activo { background: #1f2328; color: #fff; border-color: #1f2328; }
 body.mapa-grande .filtros-mapa { display: flex; }
+
+/* ---------- Resumen tipo tablero: tarjeta ganadora, podio y secciones plegables ---------- */
+.hero { background: #fff; border: 2px solid var(--azul); border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
+.hero[hidden] { display: none; }
+.hero-etq { font-size: .78rem; color: var(--suave); }
+.hero-nombre { font-weight: 600; margin: 2px 0 4px; }
+.hero-precio b { font-size: 1.5rem; line-height: 1.2; }
+.hero-precio small { color: var(--suave); }
+.hero-det { margin: 4px 0 8px; }
+.hero-acc { gap: 10px; flex-wrap: wrap; }
+.plegable { border: 1px solid var(--borde); background: #fff; border-radius: 10px; margin: 8px 0; }
+.plegable[hidden] { display: none; }
+.plegable > summary { cursor: pointer; padding: 9px 12px; font-size: .88rem; font-weight: 600; }
+.plegable > :not(summary) { margin-left: 12px; margin-right: 12px; }
+.plegable > :last-child { margin-bottom: 10px; }
+.podio { list-style: none; padding: 0; margin-top: 0; }
+.podio li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--borde); cursor: pointer; font-size: .88rem; }
+.podio .medalla { font-size: 1.2rem; width: 26px; text-align: center; flex: none; }
+.podio-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.podio-txt small, .podio-precio small { color: var(--suave); font-size: .74rem; }
+.podio-precio { display: flex; flex-direction: column; text-align: right; }
+#todos #lista { margin-top: 0; }
+.hero .btn-simular { width: auto; flex: 1; margin: 0; padding: 7px 10px; }
+.hero .llegar { white-space: nowrap; }
+@media (max-width: 760px), (max-height: 500px) {
+  .filtros > span { display: none; }
+  .filtros { gap: 4px; }
+  .filtros button { padding: 4px 8px; }
+}
