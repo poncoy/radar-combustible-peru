@@ -62,7 +62,7 @@ WHERE p.codigo_osinerg = '<código>';
 
 | Proceso | Cuándo (hora de Lima) | Workflow |
 |---|---|---|
-| Precios | Cada 3 h a los :17 (GitHub puede retrasarlo) | `ingesta.yml` |
+| Precios | Cada 3 h a los :23 (GitHub puede retrasarlo) | `ingesta.yml` |
 | Ubicación de grifos | Lunes 5:47 a. m. | `ingesta.yml` |
 | Publicación de la web | Tras cada ingesta exitosa y cada cambio en `web/` | `publicar.yml` |
 | Pruebas | Cada push y pull request | `ci.yml` |

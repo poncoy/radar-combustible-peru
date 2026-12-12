@@ -14,7 +14,7 @@ Pipeline de datos que toma los precios oficiales de combustible de **Osinergmin*
 
 | Dato | Frecuencia automática | Horas (Lima) |
 |---|---|---|
-| **Precios** de combustible | Cada 3 horas | 1:17 · 4:17 · 7:17 · 10:17 · 13:17 · 16:17 · 19:17 · 22:17 |
+| **Precios** de combustible | Cada 3 horas | 1:23 · 4:23 · 7:23 · 10:23 · 13:23 · 16:23 · 19:23 · 22:23 |
 | **Ubicación** de los grifos | Una vez por semana | Lunes 5:47 a. m. |
 | **Web** (mapa y listas) | Después de cada carga de precios exitosa | Pocos minutos después de cada carga |
 
