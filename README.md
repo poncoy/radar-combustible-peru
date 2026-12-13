@@ -4,7 +4,7 @@ Pipeline de datos que toma los precios oficiales de combustible de **Osinergmin*
 
 **🗺️ Web: https://poncoy.github.io/radar-combustible-peru/**
 
-> **Estado (2026-12-11) — Entrega 1 completa:** web con mapa de Lima y Callao, precio final con traslado, Top 3 con rutas por calles, ranking por puesto y filtros por color; ingesta automática cada 3 h con calidad, cuarentena, monitoreo y alertas. Pendiente: app instalable en el celular, tráfico en vivo y más regiones.
+> **Estado (2026-12-11) — Entrega 1 completa:** web con mapa de Lima y Callao, precio final con traslado, Top 3 con rutas por calles, ranking por puesto y filtros por color; ingesta automática programada cada hora con calidad, cuarentena, monitoreo y alertas. Pendiente: app instalable en el celular, tráfico en vivo y más regiones.
 >
 > 📚 Documentación: [arquitectura y linaje](docs/arquitectura.md) · [diccionario de datos](docs/diccionario.md) · [calidad](docs/calidad.md) · [decisiones](docs/decisiones.md)
 
@@ -14,7 +14,7 @@ Pipeline de datos que toma los precios oficiales de combustible de **Osinergmin*
 
 | Dato | Frecuencia automática | Horas (Lima) |
 |---|---|---|
-| **Precios** de combustible | Cada 3 horas | 1:23 · 4:23 · 7:23 · 10:23 · 13:23 · 16:23 · 19:23 · 22:23 |
+| **Precios** de combustible | Se intenta cada hora | A los 23 minutos de cada hora |
 | **Ubicación** de los grifos | Una vez por semana | Lunes 5:47 a. m. |
 | **Web** (mapa y listas) | Después de cada carga de precios exitosa | Pocos minutos después de cada carga |
 
@@ -22,7 +22,7 @@ Pipeline de datos que toma los precios oficiales de combustible de **Osinergmin*
 - **Osinergmin** publica sus precios en su propio ritmo; los grifos informan cada cambio y puede pasar un tiempo hasta que aparece. La web muestra siempre la fecha del último archivo y la fecha en que cada grifo informó su precio.
 - Cada ejecución queda registrada (hora, filas leídas, filas apartadas, errores) y se puede consultar en la pestaña **Actions** del repositorio o en la vista `ops.monitoreo_corrida`. Si una carga falla, se abre sola un issue de alerta.
 - El horario se cambia en una línea de [`.github/workflows/ingesta.yml`](.github/workflows/ingesta.yml) (`cron`, en hora UTC = Lima + 5 h).
-- **Costo de la base:** cada carga dura ~9 s en promedio y la base pesa ~66 MB; con 8 cargas al día queda muy por debajo de los límites del plan gratuito de Neon.
+- **Costo de la base:** cada carga dura ~9 s en promedio y la base pesa ~66 MB; aun con 24 cargas al día, el consumo estimado es de unas 15 CU-horas al mes, por debajo de las 100 del plan gratuito de Neon ([límites](https://neon.com/faqs/free-plan-limits-and-quotas)).
 
 Proyecto de portafolio, sin fines comerciales. Fuente de los datos: Osinergmin (ver [Fuentes](#fuentes)).
 
@@ -162,7 +162,7 @@ Hallazgo clave: el campo `N` de ArcGIS coincide con `NRO_REGISTRO` del Excel, lo
 | Workflow | Cuándo | Qué hace |
 |---|---|---|
 | `ci.yml` | En cada push | Corre las pruebas (pytest) |
-| `ingesta.yml` | Precios cada 3 h; coordenadas los lunes; o a mano ("Run workflow") | Aplica migraciones, ejecuta la fuente y respalda el archivo original como artifact (90 días) |
+| `ingesta.yml` | Precios cada hora; coordenadas los lunes; o a mano ("Run workflow") | Aplica migraciones, ejecuta la fuente y respalda el archivo original como artifact (90 días) |
 | `publicar.yml` | Después de cada ingesta exitosa, o al cambiar la web | Exporta gold a JSON y publica la web en GitHub Pages |
 
 Corre en servidores de GitHub: no depende de una computadora encendida. La cadena de conexión está en *GitHub Secrets*.

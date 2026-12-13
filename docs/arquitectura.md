@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart LR
-    A[Osinergmin SCOP<br>Excel de precios] -->|cada 3 h| E[src/extract.py]
+    A[Osinergmin SCOP<br>Excel de precios] -->|cada hora| E[src/extract.py]
     B[Osinergmin ArcGIS<br>capas 35 y 36] -->|lunes| E
     E --> R[(data/respaldo<br>artifact 90 días)]
     E --> BR[(bronze<br>archivo + filas JSONB)]
@@ -62,7 +62,7 @@ WHERE p.codigo_osinerg = '<código>';
 
 | Proceso | Cuándo (hora de Lima) | Workflow |
 |---|---|---|
-| Precios | Cada 3 h a los :23 (GitHub puede retrasarlo) | `ingesta.yml` |
+| Precios | Cada hora a los :23 (GitHub retrasa o salta corridas) | `ingesta.yml` |
 | Ubicación de grifos | Lunes 5:47 a. m. | `ingesta.yml` |
 | Publicación de la web | Tras cada ingesta exitosa y cada cambio en `web/` | `publicar.yml` |
 | Pruebas | Cada push y pull request | `ci.yml` |

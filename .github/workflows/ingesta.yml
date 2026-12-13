@@ -1,6 +1,6 @@
 # Ingesta programada: corre en servidores de GitHub aunque la Mac esté apagada.
 # Horarios en UTC (Lima = UTC-5).
-#   precios: cada 3 h, minuto 23  -> si el Excel no cambió, termina como 'sin_cambios' en ~1 s
+#   precios: cada hora, minuto 23 (GitHub salta muchas corridas; más intentos)  -> si el Excel no cambió, termina como 'sin_cambios' en ~1 s
 #   grifos:  lunes 10:47 UTC (05:47 Lima)
 # Si un paso falla, abre (o comenta) un issue con la etiqueta 'ingesta-fallida' y el enlace al log.
 # Cuando vuelve a funcionar, cierra ese issue solo.
@@ -8,7 +8,7 @@ name: Ingesta Osinergmin
 
 on:
   schedule:
-    - cron: "23 */3 * * *"   # precios
+    - cron: "23 * * * *"   # precios
     - cron: "47 10 * * 1"    # grifos
   workflow_dispatch:          # botón "Run workflow" para correrlo a mano
     inputs:
