@@ -39,6 +39,11 @@ def _factor_rodeo() -> dict | None:
             "velocidad_sin_trafico_kmh": f["velocidad_media_sin_trafico_kmh"]}
 
 
+def fecha_lima(momento: datetime) -> str:
+    """Día del precio en Lima. La base entrega UTC: pasadas las 19:00 sería "mañana"."""
+    return momento.astimezone(ZoneInfo(config.ZONA_HORARIA)).date().isoformat()
+
+
 def generar(conn) -> dict:
     filas = conn.execute("""
         SELECT codigo_osinerg, razon_social, distrito, direccion, lat, lon,
@@ -52,7 +57,7 @@ def generar(conn) -> dict:
         g = grifos.setdefault(cod, {"id": cod, "nombre": nombre, "distrito": distrito,
                                     "direccion": direccion, "lat": round(lat, 5),
                                     "lon": round(lon, 5), "precios": {}})
-        g["precios"][cod_p] = {"precio": precio, "fecha": fecha.date().isoformat()}
+        g["precios"][cod_p] = {"precio": precio, "fecha": fecha_lima(fecha)}
 
     # Catálogo para el usuario: nombre común, grupo y orden (silver.producto).
     # Solo combustibles que venden al menos N grifos de la región.
