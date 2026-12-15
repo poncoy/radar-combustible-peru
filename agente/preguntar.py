@@ -32,19 +32,22 @@ async def preguntar(texto: str) -> dict:
 
     runner = InMemoryRunner(agent=root_agent, app_name="radar")
     sesion = await runner.session_service.create_session(app_name="radar", user_id="local")
-    herramientas_usadas, partes, entrada, salida = [], [], 0, 0
+    herramientas_usadas, resultados, partes, entrada, salida, llamadas = [], [], [], 0, 0, 0
     inicio = time.perf_counter()
     async for evento in runner.run_async(
             user_id="local", session_id=sesion.id,
             new_message=types.Content(role="user", parts=[types.Part(text=texto)]),
             run_config=RunConfig(max_llm_calls=MAX_LLAMADAS_AL_MODELO)):
         herramientas_usadas += [(c.name, dict(c.args or {})) for c in evento.get_function_calls()]
+        resultados += [r.response for r in evento.get_function_responses()]
         if uso := evento.usage_metadata:
+            llamadas += 1
             entrada += uso.prompt_token_count or 0
             salida += (uso.candidates_token_count or 0) + (uso.thoughts_token_count or 0)
         if evento.is_final_response() and evento.content:
             partes += [p.text for p in evento.content.parts or [] if p.text and not p.thought]
     return {"respuesta": "".join(partes).strip(), "herramientas": herramientas_usadas,
+            "resultados": resultados, "llamadas_modelo": llamadas,
             "tokens_entrada": entrada, "tokens_salida": salida,
             "segundos": round(time.perf_counter() - inicio, 1),
             "costo_usd": round((entrada * USD_ENTRADA + salida * USD_SALIDA) / 1_000_000, 6)}
@@ -56,6 +59,7 @@ def main() -> int:
         return 1
     r = asyncio.run(preguntar(" ".join(sys.argv[1:])))
     print(r.pop("respuesta"))
+    del r["resultados"]
     print("—", r)
     return 0
 

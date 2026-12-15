@@ -25,6 +25,10 @@ def _tramos() -> list[dict] | None:
     return json.loads(_FACTOR.read_text())["por_tramo"] if _FACTOR.exists() else None
 
 
+def _ahora() -> datetime:      # aparte para poder congelar la fecha en la evaluación
+    return datetime.now(LIMA)
+
+
 def _combustible(texto: str) -> tuple[str, str, str] | None:
     """Devuelve (código, nombre, unidad) solo si no hay ambigüedad."""
     catalogo = datos.productos()
@@ -44,14 +48,14 @@ def _distrito(texto: str, lista: list[tuple]) -> tuple | None:
 
 
 def _dias(fecha: datetime, ahora: datetime) -> int:
-    inicio = datetime.combine(fecha.date(), datetime.min.time(), LIMA)
+    inicio = datetime.combine(fecha.astimezone(LIMA).date(), datetime.min.time(), LIMA)
     return max(0, (ahora - inicio).days)
 
 
 def _ficha(fila: tuple, ahora: datetime) -> dict:
     codigo, nombre, distrito, direccion, _lat, _lon, valor, fecha = fila
     return {"codigo_grifo": codigo, "grifo": nombre, "distrito": distrito, "direccion": direccion,
-            "precio_surtidor": round(valor, 2), "fecha_precio": fecha.date().isoformat(),
+            "precio_surtidor": round(valor, 2), "fecha_precio": fecha.astimezone(LIMA).date().isoformat(),
             "precio_antiguo": _dias(fecha, ahora) > config.DIAS_PRECIO_ANTIGUO}
 
 
@@ -62,8 +66,8 @@ def buscar_grifos(combustible: str, distrito: str, galones: float = 0,
     Args:
         combustible: nombre o código (gasohol regular, gasohol premium, GLP, GNV, diésel B5...).
         distrito: distrito de Lima Metropolitana o Callao.
-        galones: cantidad a cargar (m³ para GNV). 0 = valor por defecto.
-        rendimiento: km por galón (o por m³) del vehículo. 0 = valor por defecto.
+        galones: cantidad a cargar (m³ para GNV). Déjalo en 0 salvo que el usuario diga cuánto.
+        rendimiento: km por galón (o por m³). Déjalo en 0 salvo que el usuario diga el de su vehículo.
         limite: cuántos grifos devolver (1 a 10).
     """
     producto = _combustible(combustible)
@@ -79,7 +83,7 @@ def buscar_grifos(combustible: str, distrito: str, galones: float = 0,
     rinde = rendimiento if rendimiento > 0 else precio.RENDIMIENTO_PROPIO.get(codigo, rendimiento_def)
     limite = max(1, min(int(limite), 10))
 
-    ahora, tramos, origen = datetime.now(LIMA), _tramos(), (lugar[1], lugar[2])
+    ahora, tramos, origen = _ahora(), _tramos(), (lugar[1], lugar[2])
     filas = datos.precios_de(codigo)
     cerca = []
     for fila in filas:
@@ -119,18 +123,18 @@ def historial_precio(codigo_grifo: str, combustible: str) -> dict:
     actual = next((f for f in datos.precios_de(codigo) if f[0] == str(codigo_grifo).strip()), None)
     if actual is None:
         return {"error": "Ese grifo no tiene precio registrado para ese combustible"}
-    cambios = [{"desde": desde.date().isoformat(), "precio": valor,
+    cambios = [{"desde": desde.astimezone(LIMA).date().isoformat(), "precio": valor,
                 "precio_anterior": anterior,
                 "cambio": None if cambio is None else round(cambio, 2)}
                for desde, valor, anterior, cambio in datos.cambios_de(actual[0], codigo)]
-    return {"combustible": nombre, "unidad": unidad, **_ficha(actual, datetime.now(LIMA)),
+    return {"combustible": nombre, "unidad": unidad, **_ficha(actual, _ahora()),
             "cambios": cambios}
 
 
 def estado_datos() -> dict:
     """¿Qué tan actualizados están los datos?"""
     revision, con_cambios, archivo = datos.corridas()
-    ahora = datetime.now(LIMA)
+    ahora = _ahora()
     texto = lambda t: t.astimezone(LIMA).isoformat(timespec="minutes") if t else None
     return {"ultima_revision": texto(revision), "ultima_carga_con_cambios": texto(con_cambios),
             "fecha_archivo_osinergmin": texto(archivo),

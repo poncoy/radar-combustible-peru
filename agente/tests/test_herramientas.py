@@ -51,3 +51,9 @@ def test_historial_y_estado():
     assert r["cambios"][0]["cambio"] == -0.5 and r["grifo"] == "GRIFO B"
     assert "error" in herramientas.historial_precio("ZZZ", "glp")
     assert herramientas.estado_datos()["horas_desde_ultima_revision"] == pytest.approx(2, abs=0.1)
+
+
+def test_la_fecha_del_precio_es_la_de_lima():
+    noche = datetime(2026, 12, 15, 2, 56, tzinfo=timezone.utc)      # 14/12 a las 21:56 en Lima
+    ficha = herramientas._ficha(grifo("A", -12.086, 10.0, noche), noche)
+    assert ficha["fecha_precio"] == "2026-12-14"
