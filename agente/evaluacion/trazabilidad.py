@@ -42,6 +42,8 @@ def _recorrer(valor, textos: list, numeros: set, fechas: set) -> None:
         textos.append(valor)
         for a, m, d in FECHA_ISO.findall(valor):
             fechas.add((int(a), int(m), int(d)))
+        for d, m, a in FECHA_BARRA.findall(valor):      # "martes 15/12": sin año
+            fechas.add((int(a or 0), int(m), int(d)))
 
 
 def respaldo(resultados: list, contexto: list[str]) -> dict:

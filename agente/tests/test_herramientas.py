@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from agente import datos, herramientas
+from agente import datos, herramientas, precio
 
 HOY = datetime.now(timezone.utc)
 VIEJA = HOY - timedelta(days=40)
@@ -57,3 +57,57 @@ def test_la_fecha_del_precio_es_la_de_lima():
     noche = datetime(2026, 12, 15, 2, 56, tzinfo=timezone.utc)      # 14/12 a las 21:56 en Lima
     ficha = herramientas._ficha(grifo("A", -12.086, 10.0, noche), noche)
     assert ficha["fecha_precio"] == "2026-12-14"
+
+
+def test_dia_y_hora_en_lima_con_am_y_pm():
+    utc = lambda h, m: datetime(2026, 12, 15, h, m, tzinfo=timezone.utc)
+    assert herramientas._dia_y_hora(utc(13, 23)) == "martes 15/12 a las 8:23 AM"
+    assert herramientas._dia_y_hora(utc(23, 23)) == "martes 15/12 a las 6:23 PM"
+    assert herramientas._dia_y_hora(utc(5, 5)) == "martes 15/12 a las 12:05 AM"
+    assert herramientas._dia_y_hora(utc(17, 0)) == "martes 15/12 a las 12:00 PM"
+
+
+def test_el_historial_da_la_fecha_del_cambio_y_no_la_del_ultimo_reporte():
+    r = herramientas.historial_precio("A", "glp")
+    assert "fecha_precio" not in r
+    assert r["fecha_del_ultimo_cambio"] == r["cambios"][0]["desde_texto"]
+
+
+# --- comparar_viaje: un grifo caro donde estoy (LINCE) y uno barato lejos (SURCO) ---
+LEJOS = (-12.14, -76.99)
+
+
+@pytest.fixture
+def dos_distritos(monkeypatch):
+    def poner(precio_lejos):
+        monkeypatch.setattr(datos, "precios_de", lambda cod: [
+            ("A", "GRIFO CERCA", "LINCE", "Av. 1", -12.085, -77.035, 10.00, HOY),
+            ("B", "GRIFO LEJOS", "SANTIAGO DE SURCO", "Av. 2", *LEJOS, precio_lejos, HOY)])
+    return poner
+
+
+def test_viaje_suma_combustible_desgaste_y_tiempo(dos_distritos):
+    dos_distritos(9.50)
+    r = herramientas.comparar_viaje("glp", "Lince", "Surco")
+    km = precio.km_por_calles(precio.haversine_km((-12.085, -77.035), LEJOS), herramientas._tramos())
+    esperado = precio.costear(9.50, km, 10, 25, precio.UNIDADES["Galones"][2])["total"]
+    assert r["ir_solo_a_cargar"]["total"] == round(esperado, 2)
+    assert r["ir_solo_a_cargar"]["conviene"] is False        # ahorra 50 céntimos, el viaje cuesta más
+    assert r["si_igual_vas_para_alla"] ["conviene"] is True  # de paso sí
+    assert r["si_igual_vas_para_alla"]["ahorras"] == 5.0
+
+
+def test_el_peaje_se_suma_y_puede_dar_vuelta_la_decision(dos_distritos):
+    dos_distritos(1.00)
+    sin = herramientas.comparar_viaje("glp", "Lince", "Surco")["ir_solo_a_cargar"]
+    assert sin["conviene"] is True
+    tope = sin["peaje_maximo_para_que_convenga"]
+    con = herramientas.comparar_viaje("glp", "Lince", "Surco", peaje=tope + 5)["ir_solo_a_cargar"]
+    assert con["total"] == pytest.approx(sin["total"] + tope + 5, abs=0.01)
+    assert con["conviene"] is False and con["pierdes"] == pytest.approx(5, abs=0.02)
+
+
+def test_viaje_al_mismo_distrito_o_desconocido_da_error(dos_distritos):
+    dos_distritos(9.0)
+    assert "error" in herramientas.comparar_viaje("glp", "Lince", "lince")
+    assert "error" in herramientas.comparar_viaje("glp", "Lince", "Cusco")

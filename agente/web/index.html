@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar de combustible · Agente</title>
+<style>
+  :root { --texto:#1f2328; --suave:#59636e; --borde:#d0d7de; --fondo:#f6f8fa; --azul:#0969da; --rojo:#cf222e; }
+  * { box-sizing: border-box; }
+  body { margin:0; height:100dvh; display:flex; flex-direction:column; background:var(--fondo); color:var(--texto);
+         font:16px/1.45 system-ui, -apple-system, sans-serif; }
+  header, form { background:#fff; padding:10px 16px; }
+  header { border-bottom:1px solid var(--borde); }
+  h1 { font-size:1.05rem; margin:0; }
+  header p { margin:2px 0 0; font-size:.82rem; color:var(--suave); }
+  main { flex:1; overflow-y:auto; padding:16px; }
+  .columna, form > div { max-width:680px; margin:0 auto; }
+  .msj { margin:0 0 12px; padding:10px 13px; border-radius:14px; white-space:pre-wrap; overflow-wrap:anywhere; width:fit-content; max-width:92%; }
+  .yo { background:var(--azul); color:#fff; margin-left:auto; }
+  .agente { background:#fff; border:1px solid var(--borde); }
+  .error { color:var(--rojo); }
+  .espera { color:var(--suave); }
+  details { margin-top:8px; font-size:.78rem; color:var(--suave); white-space:normal; }
+  summary { cursor:pointer; }
+  details div { margin-top:4px; }
+  #ejemplos { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
+  #ejemplos button { background:#fff; color:var(--texto); border:1px solid var(--borde); border-radius:999px;
+                     padding:8px 12px; font:inherit; font-size:.88rem; text-align:left; cursor:pointer; }
+  #ejemplos button:hover { border-color:var(--azul); }
+  form { border-top:1px solid var(--borde); padding-bottom:max(10px, env(safe-area-inset-bottom)); }
+  form > div { display:flex; gap:8px; }
+  input { flex:1; min-width:0; font:inherit; padding:10px 12px; border:1px solid var(--borde); border-radius:10px; }
+  #enviar { font:inherit; font-weight:600; color:#fff; background:var(--azul); border:0; border-radius:10px; padding:0 16px; cursor:pointer; }
+  #enviar:disabled, #ejemplos button:disabled { opacity:.45; cursor:default; }
+</style>
+<header>
+  <h1>Radar de combustible · Agente</h1>
+  <p>Precios de Osinergmin, Lima y Callao. Cada pregunta es independiente: incluye el combustible y el distrito.</p>
+</header>
+<main>
+  <div class="columna" id="chat">
+    <div id="ejemplos"></div>
+  </div>
+</main>
+<form>
+  <div>
+    <input id="pregunta" maxlength="300" placeholder="Pregunta por un combustible y un distrito" autocomplete="off" aria-label="Tu pregunta">
+    <button id="enviar">Preguntar</button>
+  </div>
+</form>
+<script>
+  // Preguntas de ejemplo como las haría la gente. En cada visita se muestran 4 al azar.
+  const EJEMPLOS = [
+    "🚕 Taxeo por Los Olivos con GLP, pero ando en Surco por la Cruceta… ¿lleno por acá o mejor me voy hasta Los Olivos?",
+    "🛣️ Me voy de Surco a Lurín y en el camino hay peaje. Uso gasolina premium y mi carro hace 38 km por galón, ¿lleno allá o antes?",
+    "🚐 Soy colectivero a GLP, son las 7 pm con un tráfico del demonio por Ate y llevo 4 personas. ¿Dónde le meto 8 galones?",
+    "👴 Tengo un Yaris del 2009 a GNV y llevo 4 pasajeros de San Borja al Callao. ¿Lleno antes de salir o llegando?",
+    "💔 Vivo en Comas y mi flaca en Chorrillos. Echo gasohol regular, ¿lleno antes de ir a verla o llegando?",
+    "😤 Mi pata jura que el GNV en San Juan de Lurigancho está más barato que en La Victoria. ¿Es verdad o me está floreando?",
+    "👵 Llevo a mi vieja al doctor a Jesús María, hay un tráfico horrible y voy con gasohol premium. ¿Echo ahí o en San Miguel cuando regrese?",
+    "🧐 Juraría que antes pagaba más por el GLP en GRIFOS GES de La Victoria. ¿Bajó o me estoy volviendo loco?",
+  ];
+
+
+  for (const texto of EJEMPLOS.sort(() => Math.random() - 0.5).slice(0, 4)) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = texto;
+    document.getElementById("ejemplos").append(b);
+  }
+  const chat = document.getElementById("chat"), campo = document.getElementById("pregunta");
+  const botones = [...document.querySelectorAll("button")], main = document.querySelector("main");
+  const NOMBRES = { buscar_grifos: "búsqueda de grifos", comparar_viaje: "cálculo del viaje", historial_precio: "historial de precios", estado_datos: "estado de los datos" };
+  let ocupado = false;
+
+  function mensaje(clase, texto) {
+    const d = document.createElement("div");
+    d.className = "msj " + clase;
+    // El texto del modelo nunca se inserta como HTML; solo se interpretan las **negritas**.
+    (texto || "").split(/\*\*([^*\n]+)\*\*/).forEach((parte, i) => {
+      if (i % 2) { const b = document.createElement("strong"); b.textContent = parte; d.append(b); }
+      else d.append(parte);
+    });
+    chat.append(d);
+    main.scrollTop = main.scrollHeight;
+    return d;
+  }
+
+  async function preguntar(texto) {
+    texto = texto.trim();
+    if (!texto || ocupado) return;
+    ocupado = true; botones.forEach(b => b.disabled = true);
+    campo.value = "";
+    mensaje("yo", texto);
+    const espera = mensaje("agente espera", "Consultando los precios…");
+    try {
+      const res = await fetch("/preguntar", { method: "POST", headers: { "Content-Type": "application/json" },
+                                              body: JSON.stringify({ pregunta: texto }) });
+      const r = await res.json();
+      espera.remove();
+      if (!res.ok) { mensaje("agente error", r.error); campo.value = texto; }
+      else {
+        const d = mensaje("agente", r.respuesta);
+        const det = document.createElement("details"), s = document.createElement("summary"), info = document.createElement("div");
+        s.textContent = "Cómo lo obtuve";
+        const usadas = r.herramientas.length ? r.herramientas.map(h => NOMBRES[h] || h).join(" → ") : "ninguna";
+        info.textContent = `Herramientas: ${usadas} · ${r.segundos} s · ${r.tokens} tokens · US$${r.costo_usd.toFixed(4)} a precio de lista`;
+        det.append(s, info); d.append(det);
+      }
+    } catch {
+      espera.remove();
+      mensaje("agente error", "No me pude conectar con el servidor. ¿Sigue abierto?");
+      campo.value = texto;
+    }
+    ocupado = false; botones.forEach(b => b.disabled = false);
+    main.scrollTop = main.scrollHeight;
+  }
+
+  document.querySelector("form").addEventListener("submit", e => { e.preventDefault(); preguntar(campo.value); });
+  document.querySelectorAll("#ejemplos button").forEach(b => b.addEventListener("click", () => preguntar(b.textContent)));
+</script>
+</html>

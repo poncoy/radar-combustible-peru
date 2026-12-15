@@ -29,6 +29,23 @@ def _ahora() -> datetime:      # aparte para poder congelar la fecha en la evalu
     return datetime.now(LIMA)
 
 
+DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+
+
+def _dia(momento: datetime) -> str:
+    """'martes 15/12', en hora de Lima. Se calcula aquí: el modelo no debe deducir días de la semana."""
+    t = momento.astimezone(LIMA)
+    return f"{DIAS[t.weekday()]} {t:%d/%m}"
+
+
+def _dia_y_hora(momento: datetime | None) -> str | None:
+    """'martes 15/12 a las 6:23 PM'."""
+    if momento is None:
+        return None
+    t = momento.astimezone(LIMA)
+    return f"{_dia(t)} a las {t.hour % 12 or 12}:{t:%M} {'AM' if t.hour < 12 else 'PM'}"
+
+
 def _combustible(texto: str) -> tuple[str, str, str] | None:
     """Devuelve (código, nombre, unidad) solo si no hay ambigüedad."""
     catalogo = datos.productos()
@@ -55,7 +72,7 @@ def _dias(fecha: datetime, ahora: datetime) -> int:
 def _ficha(fila: tuple, ahora: datetime) -> dict:
     codigo, nombre, distrito, direccion, _lat, _lon, valor, fecha = fila
     return {"codigo_grifo": codigo, "grifo": nombre, "distrito": distrito, "direccion": direccion,
-            "precio_surtidor": round(valor, 2), "fecha_precio": fecha.astimezone(LIMA).date().isoformat(),
+            "precio_surtidor": round(valor, 2), "fecha_precio": fecha.astimezone(LIMA).date().isoformat(), "fecha_precio_texto": _dia(fecha),
             "precio_antiguo": _dias(fecha, ahora) > config.DIAS_PRECIO_ANTIGUO}
 
 
@@ -106,11 +123,79 @@ def buscar_grifos(combustible: str, distrito: str, galones: float = 0,
     en_distrito = [_ficha(f, ahora) for f in filas if f[2] == lugar[0]]
     en_distrito.sort(key=lambda g: (g["precio_antiguo"], g["precio_surtidor"]))
     return {"combustible": nombre, "unidad": unidad, "distrito": lugar[0],
+            "datos_actualizados": _dia_y_hora(datos.corridas()[0]),
             "supuestos": {"cantidad": cantidad, "rendimiento_km": rinde, "radio_km": precio.RADIO_KM,
                           "origen": "centro del distrito"},
             "grifos_en_radio": len(cerca),
             "mejor_precio_final": mejores,
             "mas_baratos_en_el_distrito": en_distrito[:limite]}
+
+
+def comparar_viaje(combustible: str, distrito_actual: str, distrito_destino: str, galones: float = 0,
+                   rendimiento: float = 0, peaje: float = 0) -> dict:
+    """¿Conviene cargar donde estoy o ir a otro distrito? Cuenta el viaje y, si lo hay, el peaje.
+
+    Args:
+        combustible: nombre o código (gasohol regular, gasohol premium, GLP, GNV...).
+        distrito_actual: distrito donde está la persona ahora.
+        distrito_destino: el otro distrito que está considerando.
+        galones: cantidad a cargar (m³ para GNV). Déjalo en 0 salvo que el usuario diga cuánto.
+        rendimiento: km por galón (o por m³). Déjalo en 0 salvo que el usuario diga el de su vehículo.
+        peaje: soles en peajes de todo el viaje. Déjalo en 0 salvo que el usuario diga cuánto cuesta.
+    """
+    aqui = buscar_grifos(combustible, distrito_actual, galones, rendimiento, limite=1)
+    if "error" in aqui:
+        return aqui
+    alla = buscar_grifos(combustible, distrito_destino, galones, rendimiento, limite=1)
+    if "error" in alla:
+        return alla
+    if aqui["distrito"] == alla["distrito"]:
+        return {"error": "Los dos lugares son el mismo distrito; usa buscar_grifos"}
+    for lado in (aqui, alla):
+        if not lado["mejor_precio_final"]:
+            return {"error": f"No hay grifos con {lado['combustible']} a menos de {precio.RADIO_KM:g} km "
+                             f"del centro de {lado['distrito']}"}
+
+    codigo, _nombre, unidad = _combustible(combustible)
+    cantidad, rinde = aqui["supuestos"]["cantidad"], aqui["supuestos"]["rendimiento_km"]
+    ralenti = precio.UNIDADES[unidad][2]
+    centros = {d[0]: (d[1], d[2]) for d in datos.distritos()}
+    origen, destino, ahora, tramos = centros[aqui["distrito"]], centros[alla["distrito"]], _ahora(), _tramos()
+
+    # Ir solo a cargar: cada grifo del destino, costeado desde donde está la persona (ida y vuelta).
+    viajes = []
+    for fila in datos.precios_de(codigo):
+        if precio.haversine_km(destino, (fila[4], fila[5])) <= precio.RADIO_KM:
+            km = precio.km_por_calles(precio.haversine_km(origen, (fila[4], fila[5])), tramos)
+            ficha = _ficha(fila, ahora)
+            viajes.append((ficha["precio_antiguo"], precio.costear(fila[6], km, cantidad, rinde, ralenti), km, ficha))
+    _, costo, km, ficha = min(viajes, key=lambda v: (v[0], v[1]["total"]))
+
+    peaje = max(0.0, float(peaje))
+    local, cerca_alla = aqui["mejor_precio_final"][0], alla["mejor_precio_final"][0]
+    total_ir = costo["total"] + peaje
+    diferencia = round(local["total"] - total_ir, 2)
+    de_paso = round(local["total"] - cerca_alla["total"] - peaje, 2)
+    resumen = lambda g: {k: g[k] for k in ("grifo", "direccion", "distrito", "precio_surtidor", "fecha_precio",
+                                           "fecha_precio_texto", "precio_antiguo")}
+    return {
+        "combustible": aqui["combustible"], "unidad": unidad,
+        "supuestos": aqui["supuestos"], "peaje_contado": round(peaje, 2),
+        "quedarse": {**resumen(local), "distrito_buscado": aqui["distrito"], "total": local["total"]},
+        "ir_solo_a_cargar": {
+            **resumen(ficha), "distrito_buscado": alla["distrito"],
+            "km_de_ida": round(km, 1), "minutos_ida_vuelta": round(costo["minutos_ida_vuelta"]),
+            "combustible_en_el_surtidor": round(ficha["precio_surtidor"] * cantidad, 2),
+            "costo_del_viaje_sin_peaje": round(costo["total"] - ficha["precio_surtidor"] * cantidad, 2),
+            "total": round(total_ir, 2),
+            "conviene": diferencia > 0,
+            "ahorras" if diferencia > 0 else "pierdes": abs(diferencia),
+            "peaje_maximo_para_que_convenga": round(max(0.0, local["total"] - costo["total"]), 2)},
+        "si_igual_vas_para_alla": {
+            **resumen(cerca_alla), "total": round(cerca_alla["total"] + peaje, 2),
+            "conviene": de_paso > 0, "ahorras" if de_paso > 0 else "pierdes": abs(de_paso)},
+        "datos_actualizados": aqui["datos_actualizados"],
+    }
 
 
 def historial_precio(codigo_grifo: str, combustible: str) -> dict:
@@ -123,11 +208,17 @@ def historial_precio(codigo_grifo: str, combustible: str) -> dict:
     actual = next((f for f in datos.precios_de(codigo) if f[0] == str(codigo_grifo).strip()), None)
     if actual is None:
         return {"error": "Ese grifo no tiene precio registrado para ese combustible"}
-    cambios = [{"desde": desde.astimezone(LIMA).date().isoformat(), "precio": valor,
+    cambios = [{"desde": desde.astimezone(LIMA).date().isoformat(), "desde_texto": _dia(desde), "precio": valor,
                 "precio_anterior": anterior,
                 "cambio": None if cambio is None else round(cambio, 2)}
                for desde, valor, anterior, cambio in datos.cambios_de(actual[0], codigo)]
-    return {"combustible": nombre, "unidad": unidad, **_ficha(actual, _ahora()),
+    ficha = _ficha(actual, _ahora())
+    # Sin fecha_precio: es cuándo el grifo volvió a reportar, y se confundía con la fecha del cambio.
+    del ficha["fecha_precio"], ficha["fecha_precio_texto"]
+    ultimo = next((c for c in cambios if c["cambio"]), None)
+    return {"combustible": nombre, "unidad": unidad, **ficha,
+            "fecha_del_ultimo_cambio": ultimo["desde_texto"] if ultimo else None,
+            "datos_actualizados": _dia_y_hora(datos.corridas()[0]),
             "cambios": cambios}
 
 
@@ -136,7 +227,7 @@ def estado_datos() -> dict:
     revision, con_cambios, archivo = datos.corridas()
     ahora = _ahora()
     texto = lambda t: t.astimezone(LIMA).isoformat(timespec="minutes") if t else None
-    return {"ultima_revision": texto(revision), "ultima_carga_con_cambios": texto(con_cambios),
+    return {"datos_actualizados": _dia_y_hora(revision), "ultima_revision": texto(revision), "ultima_carga_con_cambios": texto(con_cambios),
             "fecha_archivo_osinergmin": texto(archivo),
             "horas_desde_ultima_revision":
                 round((ahora - revision).total_seconds() / 3600, 1) if revision else None}

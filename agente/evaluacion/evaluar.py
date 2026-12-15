@@ -134,6 +134,9 @@ def calificar(caso: dict, r: dict, m: dict, db: sqlite3.Connection) -> dict:
         fallos.append("no dice que solo ayuda con combustibles")
     if sin_apoyo := sin_respaldo(texto, r["resultados"], [caso["pregunta"]] + catalogo(m)):
         fallos.append(f"sin respaldo en los datos: {sin_apoyo}")
+    for dato in espera.get("debe_decir", []):
+        if dato not in texto:
+            fallos.append(f"cifra: debía decir {dato}")
     if not texto:
         fallos.append("respuesta vacía")
     fuera = texto

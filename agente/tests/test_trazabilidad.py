@@ -38,3 +38,9 @@ def test_una_direccion_abreviada_sigue_respaldada_y_una_cambiada_no():
 def test_fecha_con_hora_y_minutos_derivados_de_horas():
     res = [{"ultima_revision": "2026-12-15T14:23-05:00", "horas_desde_ultima_revision": 0.3}]
     assert sin_respaldo("Se revisó el 15/12 hace 18 minutos.", res, []) == []
+
+
+def test_fecha_escrita_con_dia_de_la_semana():
+    res = [{"datos_actualizados": "martes 15/12 a las 6:23 PM"}]
+    assert sin_respaldo("Actualizado: martes 15/12 a las 6:23 PM", res, []) == []
+    assert sin_respaldo("Actualizado: lunes 14/12", res, [])

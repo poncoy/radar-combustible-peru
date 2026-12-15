@@ -1,0 +1,78 @@
+"""Página de chat del agente, para probarlo en local. Sin dependencias nuevas.
+
+Uso: agente/.venv/bin/python -m agente.servidor   ->  http://127.0.0.1:8080
+"""
+import asyncio
+import json
+import os
+import sys
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from agente import preguntar
+
+PAGINA = Path(__file__).parent / "web" / "index.html"
+MAX_CARACTERES = 300
+
+
+def responder(cuerpo: bytes) -> tuple[int, dict]:
+    """Valida la pregunta y se la pasa al agente. Devuelve (estado HTTP, JSON de respuesta)."""
+    try:
+        texto = json.loads(cuerpo)["pregunta"].strip()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return 400, {"error": "Escribe una pregunta."}
+    if not texto:
+        return 400, {"error": "Escribe una pregunta."}
+    if len(texto) > MAX_CARACTERES:
+        return 400, {"error": f"La pregunta es muy larga (máximo {MAX_CARACTERES} caracteres)."}
+    try:
+        r = asyncio.run(preguntar.preguntar(texto))
+    except Exception as e:      # el detalle queda en la consola; al navegador no se le muestra
+        print(f"error del agente: {type(e).__name__}", file=sys.stderr, flush=True)
+        return 502, {"error": "No pude responder ahora. Intenta de nuevo en un momento."}
+    return 200, {"respuesta": r["respuesta"] or "No obtuve respuesta. Intenta reformular la pregunta.",
+                 "herramientas": [nombre for nombre, _ in r["herramientas"]],
+                 "segundos": r["segundos"],
+                 "tokens": r["tokens_entrada"] + r["tokens_salida"],
+                 "costo_usd": r["costo_usd"]}
+
+
+class Manejador(BaseHTTPRequestHandler):
+    def _enviar(self, estado: int, tipo: str, contenido: bytes) -> None:
+        self.send_response(estado)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Content-Length", str(len(contenido)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(contenido)
+
+    def do_GET(self) -> None:
+        if self.path != "/":
+            return self.send_error(HTTPStatus.NOT_FOUND)
+        self._enviar(200, "text/html; charset=utf-8", PAGINA.read_bytes())
+
+    def do_POST(self) -> None:
+        if self.path != "/preguntar":
+            return self.send_error(HTTPStatus.NOT_FOUND)
+        # Solo JSON: así otra web abierta en el navegador no puede gastar tu cuota con un formulario.
+        if self.headers.get_content_type() != "application/json":
+            return self.send_error(HTTPStatus.UNSUPPORTED_MEDIA_TYPE)
+        largo = int(self.headers.get("Content-Length") or 0)
+        if not 0 < largo <= 4096:
+            return self.send_error(HTTPStatus.BAD_REQUEST)
+        estado, datos = responder(self.rfile.read(largo))
+        self._enviar(estado, "application/json", json.dumps(datos, ensure_ascii=False).encode())
+
+
+def main() -> None:
+    puerto = int(os.environ.get("PORT", "8080"))
+    print(f"Agente listo en http://127.0.0.1:{puerto}  (Ctrl+C para cerrar)", flush=True)
+    try:
+        ThreadingHTTPServer(("127.0.0.1", puerto), Manejador).serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()
