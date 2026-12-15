@@ -61,7 +61,13 @@ Formato corto de ADR: contexto → decisión → consecuencia. Fecha entre paré
 - **Decisión:** borrar y recrear el repositorio con el mismo nombre y subir el historial limpio.
 - **Consecuencia:** se perdió el historial de ejecuciones y los artifacts; Pages y el secreto `DATABASE_URL` se configuraron de nuevo. Regla: ningún commit lleva firma de Claude.
 
+## D14. Disparador externo para la carga horaria (2026-12-14)
+- **Contexto:** en el repositorio recreado, el `schedule` de GitHub Actions corrió 2 de unas 38 veces esperadas (13–14 dic).
+- **Decisión:** un cronjob de cron-job.org llama cada hora a `workflow_dispatch` con un token de GitHub de alcance mínimo (solo este repositorio, Actions lectura y escritura).
+- **Consecuencia:** costo cero. El token queda guardado en un servicio externo y vence (diciembre 2027): al vencer deja de cargar y hay que regenerarlo. La carga semanal de ubicaciones sigue dependiendo del `schedule` de GitHub.
+
 ## Riesgos conocidos
-- **Programación de GitHub:** las corridas `schedule` pueden retrasarse o saltarse cuando GitHub está saturado (medido el 2026-12-11: entre la 1:00 a. m. y el mediodía de Lima se esperaban 4 corridas y corrió 1, con ~1.5 h de retraso). Mitigación: la vista `ops.monitoreo_corrida` muestra el tiempo entre corridas.
+- **Programación de GitHub:** las corridas `schedule` pueden retrasarse o saltarse cuando GitHub está saturado (medido el 2026-12-11: entre la 1:00 a. m. y el mediodía de Lima se esperaban 4 corridas y corrió 1, con ~1.5 h de retraso). Mitigación: disparador externo para precios (D14) y la vista `ops.monitoreo_corrida`, que muestra el tiempo entre corridas.
+- **Token del disparador:** si vence o se revoca, la carga horaria se detiene; cron-job.org avisa por correo cuando una ejecución falla.
 - **Repositorio inactivo:** GitHub pausa los workflows programados tras 60 días sin actividad.
 - **Fuente única:** si Osinergmin cambia la URL o el formato, la corrida se bloquea (regla 1) y abre un issue.

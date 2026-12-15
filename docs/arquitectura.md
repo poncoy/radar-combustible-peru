@@ -54,7 +54,8 @@ WHERE p.codigo_osinerg = '<código>';
 |---|---|---|
 | Dueño del producto y de los datos | Paúl Oncoy | Decide reglas, rangos de precio, supuestos de costo y qué se publica |
 | Proveedor de datos | Osinergmin (SCOP y ArcGIS) | Publica precios y ubicaciones; los grifos informan sus precios |
-| Ejecución | GitHub Actions (`ingesta.yml`, `publicar.yml`) | Corre la ingesta programada y publica la web |
+| Ejecución | GitHub Actions (`ingesta.yml`, `publicar.yml`) | Corre la ingesta y publica la web |
+| Disparador | cron-job.org | Lanza la ingesta de precios cada hora por la API de GitHub |
 | Custodia | Neon (PostgreSQL) | Base de datos; acceso solo con `DATABASE_URL` en GitHub Secrets |
 | Alertas | GitHub Issues (etiqueta `ingesta-fallida`) | Una corrida fallida abre un issue con el error y el enlace al log |
 
@@ -62,7 +63,7 @@ WHERE p.codigo_osinerg = '<código>';
 
 | Proceso | Cuándo (hora de Lima) | Workflow |
 |---|---|---|
-| Precios | Cada hora a los :23 (GitHub retrasa o salta corridas) | `ingesta.yml` |
+| Precios | Cada hora a los :23 | cron-job.org → `ingesta.yml` (`schedule` de GitHub como respaldo) |
 | Ubicación de grifos | Lunes 5:47 a. m. | `ingesta.yml` |
 | Publicación de la web | Tras cada ingesta exitosa y cada cambio en `web/` | `publicar.yml` |
 | Pruebas | Cada push y pull request | `ci.yml` |
