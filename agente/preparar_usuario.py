@@ -23,7 +23,9 @@ def copiar_sql(clave: str) -> None:
 def main() -> int:
     destino = AQUI / ".env"
     if destino.exists():      # ya hay clave: no se cambia, solo se vuelve a copiar el SQL
-        copiar_sql(urlsplit(destino.read_text().strip().split("=", 1)[1]).password)
+        url = next(l.split("=", 1)[1] for l in destino.read_text().splitlines()
+                   if l.startswith("AGENTE_DATABASE_URL="))
+        copiar_sql(urlsplit(url.strip()).password)
         return 0
     duena = next(l.split("=", 1)[1].strip().strip("\"'")
                  for l in (AQUI.parent / ".env").read_text().splitlines()
