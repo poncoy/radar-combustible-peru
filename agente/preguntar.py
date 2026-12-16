@@ -22,7 +22,15 @@ def cargar_env() -> None:
                 os.environ.setdefault(nombre.strip(), valor.strip().strip("\"'"))
 
 
-async def preguntar(texto: str) -> dict:
+def con_contexto(texto: str, anteriores: list[str]) -> str:
+    if not anteriores:
+        return texto
+    previos = "\n".join(f"- {m}" for m in anteriores)
+    return f"Lo que la persona escribió antes:\n{previos}\nSu mensaje de ahora:\n{texto}"
+
+
+async def preguntar(texto: str, anteriores: list[str] | None = None) -> dict:
+    texto = con_contexto(texto, anteriores or [])
     cargar_env()
     from google.adk.agents.run_config import RunConfig
     from google.adk.runners import InMemoryRunner

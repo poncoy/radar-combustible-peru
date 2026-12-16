@@ -1,5 +1,6 @@
 """Las ÚNICAS consultas que puede hacer el agente. Fijas y con parámetros."""
 import os
+import time
 from pathlib import Path
 
 import psycopg
@@ -8,6 +9,9 @@ from src import config
 
 PROVINCIAS = sorted({p for r in config.REGIONES.values() for p in r["provincias"]})
 TOPE_FILAS = 3000
+# Los datos cambian cada hora; abrir conexiones a Neon costaba ~4 s por pregunta.
+SEGUNDOS_EN_CACHE = 300
+_cache: dict[tuple, tuple[float, list[tuple]]] = {}
 _ENV = Path(__file__).parent / ".env"
 
 
@@ -23,9 +27,15 @@ def _url() -> str:
 
 
 def _consultar(sql: str, parametros: tuple = ()) -> list[tuple]:
+    clave = (sql, repr(parametros))
+    guardado = _cache.get(clave)
+    if guardado and time.monotonic() - guardado[0] < SEGUNDOS_EN_CACHE:
+        return guardado[1]
     with psycopg.connect(_url(), connect_timeout=15) as conn:
         conn.execute("SET statement_timeout = '5s'")
-        return conn.execute(sql, parametros).fetchmany(TOPE_FILAS)
+        filas = conn.execute(sql, parametros).fetchmany(TOPE_FILAS)
+    _cache[clave] = (time.monotonic(), filas)
+    return filas
 
 
 def productos() -> list[tuple]:

@@ -28,13 +28,14 @@
   #ejemplos button:hover { border-color:var(--azul); }
   form { border-top:1px solid var(--borde); padding-bottom:max(10px, env(safe-area-inset-bottom)); }
   form > div { display:flex; gap:8px; }
+  .nota { margin:6px auto 0; max-width:680px; font-size:.7rem; color:var(--suave); }
   input { flex:1; min-width:0; font:inherit; padding:10px 12px; border:1px solid var(--borde); border-radius:10px; }
   #enviar { font:inherit; font-weight:600; color:#fff; background:var(--azul); border:0; border-radius:10px; padding:0 16px; cursor:pointer; }
   #enviar:disabled, #ejemplos button:disabled { opacity:.45; cursor:default; }
 </style>
 <header>
   <h1>Radar de combustible · Agente</h1>
-  <p>Precios de Osinergmin, Lima y Callao. Cada pregunta es independiente: incluye el combustible y el distrito.</p>
+  <p>Precios de Osinergmin, Lima y Callao. Pregunta como hablas: «GLP más barato de todo Lima».</p>
 </header>
 <main>
   <div class="columna" id="chat">
@@ -43,9 +44,10 @@
 </main>
 <form>
   <div>
-    <input id="pregunta" maxlength="300" placeholder="Pregunta por un combustible y un distrito" autocomplete="off" aria-label="Tu pregunta">
+    <input id="pregunta" maxlength="300" placeholder="Escribe tu pregunta" autocomplete="off" aria-label="Tu pregunta">
     <button id="enviar">Preguntar</button>
   </div>
+  <p class="nota">Lo que escribes se envía a Google Gemini para responderte, y el lugar que menciones, a OpenStreetMap. No pongas datos personales.</p>
 </form>
 <script>
   // Preguntas de ejemplo como las haría la gente. En cada visita se muestran 4 al azar.
@@ -68,7 +70,7 @@
   }
   const chat = document.getElementById("chat"), campo = document.getElementById("pregunta");
   const botones = [...document.querySelectorAll("button")], main = document.querySelector("main");
-  const NOMBRES = { buscar_grifos: "búsqueda de grifos", comparar_viaje: "cálculo del viaje", historial_precio: "historial de precios", estado_datos: "estado de los datos" };
+  const NOMBRES = { mas_baratos_lima: "búsqueda en todo Lima", buscar_grifos: "búsqueda de grifos", comparar_viaje: "cálculo del viaje", historial_precio: "historial de precios", estado_datos: "estado de los datos" };
   let ocupado = false;
 
   function mensaje(clase, texto) {
@@ -84,6 +86,7 @@
     return d;
   }
 
+  const anteriores = [];
   async function preguntar(texto) {
     texto = texto.trim();
     if (!texto || ocupado) return;
@@ -93,11 +96,12 @@
     const espera = mensaje("agente espera", "Consultando los precios…");
     try {
       const res = await fetch("/preguntar", { method: "POST", headers: { "Content-Type": "application/json" },
-                                              body: JSON.stringify({ pregunta: texto }) });
+                                              body: JSON.stringify({ pregunta: texto, anteriores: anteriores.slice(-3) }) });
       const r = await res.json();
       espera.remove();
       if (!res.ok) { mensaje("agente error", r.error); campo.value = texto; }
       else {
+        anteriores.push(texto);
         const d = mensaje("agente", r.respuesta);
         const det = document.createElement("details"), s = document.createElement("summary"), info = document.createElement("div");
         s.textContent = "Cómo lo obtuve";

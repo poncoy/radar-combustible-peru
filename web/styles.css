@@ -200,3 +200,9 @@ body.mapa-grande .filtros-mapa { display: flex; }
   .filtros { gap: 4px; }
   .filtros button { padding: 4px 8px; }
 }
+
+/* Botón flotante hacia el chat del agente */
+.preguntale { position: fixed; right: 14px; bottom: calc(46px + env(safe-area-inset-bottom)); z-index: 1200;
+  padding: 11px 16px; border-radius: 999px; background: #0969da; color: #fff; font-weight: 600;
+  text-decoration: none; box-shadow: 0 3px 12px rgba(0, 0, 0, .25); }
+.preguntale[hidden] { display: none; }

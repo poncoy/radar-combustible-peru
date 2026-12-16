@@ -5,7 +5,7 @@ from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from agente import datos, precio
+from agente import datos, precio, rutas
 from src import config
 
 LIMA = ZoneInfo(config.ZONA_HORARIA)
@@ -76,8 +76,28 @@ def _ficha(fila: tuple, ahora: datetime) -> dict:
             "precio_antiguo": _dias(fecha, ahora) > config.DIAS_PRECIO_ANTIGUO}
 
 
-def buscar_grifos(combustible: str, distrito: str, galones: float = 0,
-                  rendimiento: float = 0, limite: int = 3) -> dict:
+def _origen(lugar: str, distrito: tuple) -> tuple[tuple[float, float], dict]:
+    """Punto de partida: el lugar que escribió la persona si se encuentra; si no, el centro del distrito."""
+    centro = (distrito[1], distrito[2])
+    if lugar.strip():
+        punto = rutas.ubicar(lugar.strip(), distrito[0], centro)
+        if punto:
+            return punto, {"origen": lugar.strip()}
+        return centro, {"origen": "centro del distrito", "lugar_no_encontrado": lugar.strip()}
+    return centro, {"origen": "centro del distrito"}
+
+
+def _costear_ruta(valor: float, medida: tuple[float, float], hora: int,
+                  cantidad: float, rinde: float, ralenti: float) -> dict:
+    """Costo con km y tiempo de ruta real, ajustado por el tráfico de esa hora."""
+    km, minutos_libre = medida
+    minutos = rutas.minutos_con_trafico(max(minutos_libre, 0.5), hora)
+    costo = precio.costear(valor, km, cantidad, rinde, ralenti, kmh=max(km, 0.05) / (minutos / 60))
+    return {**costo, "km_por_calles": km, "minutos_ida_vuelta_sin_trafico": round(2 * minutos_libre)}
+
+
+def buscar_grifos(combustible: str, distrito: str, galones: float = 0, rendimiento: float = 0,
+                  limite: int = 3, lugar: str = "", hora: int = -1) -> dict:
     """Grifos para cargar un combustible cerca de un distrito de Lima o Callao.
 
     Args:
@@ -86,7 +106,10 @@ def buscar_grifos(combustible: str, distrito: str, galones: float = 0,
         galones: cantidad a cargar (m³ para GNV). Déjalo en 0 salvo que el usuario diga cuánto.
         rendimiento: km por galón (o por m³). Déjalo en 0 salvo que el usuario diga el de su vehículo.
         limite: cuántos grifos devolver (1 a 10).
+        lugar: calle, cruce o sitio donde está la persona, si lo dijo (ej. "La Cruceta"). Si no, vacío.
+        hora: hora del día de 0 a 23, solo si la persona la dijo (7 pm = 19). Si no, -1.
     """
+    lugar_dicho = lugar
     producto = _combustible(combustible)
     if producto is None:
         return {"error": "Combustible no reconocido o ambiguo",
@@ -100,15 +123,22 @@ def buscar_grifos(combustible: str, distrito: str, galones: float = 0,
     rinde = rendimiento if rendimiento > 0 else precio.RENDIMIENTO_PROPIO.get(codigo, rendimiento_def)
     limite = max(1, min(int(limite), 10))
 
-    ahora, tramos, origen = _ahora(), _tramos(), (lugar[1], lugar[2])
+    ahora, tramos = _ahora(), _tramos()
+    origen, ubicacion = _origen(lugar_dicho, lugar)
+    hora = hora if 0 <= hora <= 23 else ahora.astimezone(LIMA).hour
     filas = datos.precios_de(codigo)
+    en_radio = [f for f in filas if precio.haversine_km(origen, (f[4], f[5])) <= precio.RADIO_KM]
+    # Ruta real solo si hay un punto exacto de partida; desde el centro se calcula igual que la web.
+    exacto = ubicacion["origen"] != "centro del distrito"
+    medidas = rutas.medir(origen, [(f[4], f[5]) for f in en_radio]) if exacto else None
     cerca = []
-    for fila in filas:
-        recta = precio.haversine_km(origen, (fila[4], fila[5]))
-        if recta <= precio.RADIO_KM:
-            km = precio.km_por_calles(recta, tramos)
-            costo = precio.costear(fila[6], km, cantidad, rinde, ralenti)
-            cerca.append({**_ficha(fila, ahora), "km_por_calles": km, **costo})
+    for i, fila in enumerate(en_radio):
+        if medidas:
+            costo = _costear_ruta(fila[6], medidas[i], hora, cantidad, rinde, ralenti)
+        else:
+            km = precio.km_por_calles(precio.haversine_km(origen, (fila[4], fila[5])), tramos)
+            costo = {"km_por_calles": km, **precio.costear(fila[6], km, cantidad, rinde, ralenti)}
+        cerca.append({**_ficha(fila, ahora), **costo})
 
     vigentes = [g for g in cerca if not g["precio_antiguo"]]
     referencia = min(vigentes or cerca, key=lambda g: g["km_por_calles"], default=None)
@@ -125,14 +155,34 @@ def buscar_grifos(combustible: str, distrito: str, galones: float = 0,
     return {"combustible": nombre, "unidad": unidad, "distrito": lugar[0],
             "datos_actualizados": _dia_y_hora(datos.corridas()[0]),
             "supuestos": {"cantidad": cantidad, "rendimiento_km": rinde, "radio_km": precio.RADIO_KM,
-                          "origen": "centro del distrito"},
+                          **ubicacion},
             "grifos_en_radio": len(cerca),
             "mejor_precio_final": mejores,
             "mas_baratos_en_el_distrito": en_distrito[:limite]}
 
 
+def mas_baratos_lima(combustible: str, limite: int = 3) -> dict:
+    """Los grifos con el precio de surtidor más bajo en toda Lima Metropolitana y Callao, sin filtrar por distrito.
+
+    Args:
+        combustible: nombre o código (gasohol regular, gasohol premium, GLP, GNV, diésel B5...).
+        limite: cuántos grifos devolver (1 a 10).
+    """
+    producto = _combustible(combustible)
+    if producto is None:
+        return {"error": "Combustible no reconocido o ambiguo",
+                "opciones": [p[1] for p in datos.productos()]}
+    codigo, nombre, unidad = producto
+    ahora = _ahora()
+    fichas = [_ficha(f, ahora) for f in datos.precios_de(codigo)]
+    fichas.sort(key=lambda g: (g["precio_antiguo"], g["precio_surtidor"]))
+    return {"combustible": nombre, "unidad": unidad,
+            "datos_actualizados": _dia_y_hora(datos.corridas()[0]),
+            "mas_baratos_en_lima_y_callao": fichas[:max(1, min(int(limite), 10))]}
+
+
 def comparar_viaje(combustible: str, distrito_actual: str, distrito_destino: str, galones: float = 0,
-                   rendimiento: float = 0, peaje: float = 0) -> dict:
+                   rendimiento: float = 0, peaje: float = 0, lugar_actual: str = "", hora: int = -1) -> dict:
     """¿Conviene cargar donde estoy o ir a otro distrito? Cuenta el viaje y, si lo hay, el peaje.
 
     Args:
@@ -142,8 +192,11 @@ def comparar_viaje(combustible: str, distrito_actual: str, distrito_destino: str
         galones: cantidad a cargar (m³ para GNV). Déjalo en 0 salvo que el usuario diga cuánto.
         rendimiento: km por galón (o por m³). Déjalo en 0 salvo que el usuario diga el de su vehículo.
         peaje: soles en peajes de todo el viaje. Déjalo en 0 salvo que el usuario diga cuánto cuesta.
+        lugar_actual: calle, cruce o sitio donde está la persona, si lo dijo (ej. "La Cruceta"). Si no, vacío.
+        hora: hora del día de 0 a 23, solo si la persona la dijo (7 pm = 19). Si no, -1.
     """
-    aqui = buscar_grifos(combustible, distrito_actual, galones, rendimiento, limite=1)
+    aqui = buscar_grifos(combustible, distrito_actual, galones, rendimiento, limite=1,
+                         lugar=lugar_actual, hora=hora)
     if "error" in aqui:
         return aqui
     alla = buscar_grifos(combustible, distrito_destino, galones, rendimiento, limite=1)
@@ -163,13 +216,24 @@ def comparar_viaje(combustible: str, distrito_actual: str, distrito_destino: str
     origen, destino, ahora, tramos = centros[aqui["distrito"]], centros[alla["distrito"]], _ahora(), _tramos()
 
     # Ir solo a cargar: cada grifo del destino, costeado desde donde está la persona (ida y vuelta).
+    if aqui["supuestos"]["origen"] != "centro del distrito":
+        origen = rutas.ubicar(lugar_actual.strip(), aqui["distrito"], origen) or origen
+    hora = hora if 0 <= hora <= 23 else ahora.astimezone(LIMA).hour
+    alla_cerca = [f for f in datos.precios_de(codigo)
+                  if precio.haversine_km(destino, (f[4], f[5])) <= precio.RADIO_KM]
+    alla_cerca = sorted(alla_cerca, key=lambda f: f[6])[:rutas.MAX_DESTINOS]
+    medidas = rutas.medir(origen, [(f[4], f[5]) for f in alla_cerca])
     viajes = []
-    for fila in datos.precios_de(codigo):
-        if precio.haversine_km(destino, (fila[4], fila[5])) <= precio.RADIO_KM:
-            km = precio.km_por_calles(precio.haversine_km(origen, (fila[4], fila[5])), tramos)
-            ficha = _ficha(fila, ahora)
-            viajes.append((ficha["precio_antiguo"], precio.costear(fila[6], km, cantidad, rinde, ralenti), km, ficha))
-    _, costo, km, ficha = min(viajes, key=lambda v: (v[0], v[1]["total"]))
+    for i, fila in enumerate(alla_cerca):
+        if medidas:
+            c = _costear_ruta(fila[6], medidas[i], hora, cantidad, rinde, ralenti)
+        else:
+            km_aprox = precio.km_por_calles(precio.haversine_km(origen, (fila[4], fila[5])), tramos)
+            c = {"km_por_calles": km_aprox, **precio.costear(fila[6], km_aprox, cantidad, rinde, ralenti)}
+        ficha = _ficha(fila, ahora)
+        viajes.append((ficha["precio_antiguo"], c, ficha))
+    _, costo, ficha = min(viajes, key=lambda v: (v[0], v[1]["total"]))
+    km = costo["km_por_calles"]
 
     peaje = max(0.0, float(peaje))
     local, cerca_alla = aqui["mejor_precio_final"][0], alla["mejor_precio_final"][0]
@@ -185,6 +249,8 @@ def comparar_viaje(combustible: str, distrito_actual: str, distrito_destino: str
         "ir_solo_a_cargar": {
             **resumen(ficha), "distrito_buscado": alla["distrito"],
             "km_de_ida": round(km, 1), "minutos_ida_vuelta": round(costo["minutos_ida_vuelta"]),
+            "minutos_ida_vuelta_sin_trafico": costo.get("minutos_ida_vuelta_sin_trafico"),
+            "tiempo_medido_con_ruta_real": medidas is not None,
             "combustible_en_el_surtidor": round(ficha["precio_surtidor"] * cantidad, 2),
             "costo_del_viaje_sin_peaje": round(costo["total"] - ficha["precio_surtidor"] * cantidad, 2),
             "total": round(total_ir, 2),

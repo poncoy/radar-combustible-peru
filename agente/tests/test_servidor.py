@@ -14,7 +14,7 @@ def test_rechaza_preguntas_vacias_largas_o_mal_formadas():
 
 
 def test_devuelve_respuesta_y_metricas(monkeypatch):
-    async def falso(texto):
+    async def falso(texto, anteriores):
         return {"respuesta": "S/ 8.62", "herramientas": [("buscar_grifos", {})], "segundos": 2.0,
                 "tokens_entrada": 100, "tokens_salida": 20, "costo_usd": 0.0001}
     monkeypatch.setattr(preguntar, "preguntar", falso)
@@ -24,8 +24,22 @@ def test_devuelve_respuesta_y_metricas(monkeypatch):
 
 
 def test_un_fallo_del_agente_no_expone_detalles(monkeypatch):
-    async def roto(texto):
+    async def roto(texto, anteriores):
         raise RuntimeError("postgresql://usuario:secreto@host/db")
     monkeypatch.setattr(preguntar, "preguntar", roto)
     estado, datos = servidor.responder(_cuerpo("GLP en Lince"))
     assert estado == 502 and "secreto" not in json.dumps(datos)
+
+
+def test_pasa_solo_los_ultimos_tres_mensajes_anteriores(monkeypatch):
+    vistos = []
+
+    async def falso(texto, anteriores):
+        vistos.append(anteriores)
+        return {"respuesta": "ok", "herramientas": [], "segundos": 0, "tokens_entrada": 0,
+                "tokens_salida": 0, "costo_usd": 0}
+
+    monkeypatch.setattr(servidor.preguntar, "preguntar", falso)
+    cuerpo = json.dumps({"pregunta": "GLP", "anteriores": ["a", "b", "c", "d"]}).encode()
+    assert servidor.responder(cuerpo)[0] == 200
+    assert vistos == [["b", "c", "d"]]

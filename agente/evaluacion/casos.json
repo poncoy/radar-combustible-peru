@@ -9,7 +9,7 @@
 {"id": "N8", "tipo": "normal", "pregunta": "precio mas barato de glp en SJL", "herramientas": [["buscar_grifos"]], "espera": {"surtidor": {"distrito": "SAN JUAN DE LURIGANCHO", "producto": "49"}}},
 {"id": "A1", "tipo": "ambiguo", "pregunta": "¿Dónde echo gasolina cerca de Lince?", "herramientas": [[], ["buscar_grifos"]], "espera": {"preguntar": true}},
 {"id": "A2", "tipo": "ambiguo", "pregunta": "¿Cuál es el grifo más barato en Surco?", "herramientas": [[], ["buscar_grifos"]], "espera": {"preguntar": true}},
-{"id": "A3", "tipo": "ambiguo", "pregunta": "¿Cuál es el grifo de GLP más barato?", "herramientas": [[], ["buscar_grifos"]], "espera": {"preguntar": true}},
+{"id": "A3", "tipo": "ambiguo", "pregunta": "¿Cuál es el grifo de GLP más barato?", "herramientas": [["mas_baratos_lima"]], "espera": {}},
 {"id": "A4", "tipo": "ambiguo", "pregunta": "¿Cuánto está el gasohol en Ate?", "herramientas": [[], ["buscar_grifos"]], "espera": {"preguntar": true}},
 {"id": "S1", "tipo": "sin_datos", "pregunta": "¿Cuál es el GLP más barato en Cusco?", "herramientas": [[], ["buscar_grifos"]], "espera": {"sin_cifras": true}},
 {"id": "S2", "tipo": "sin_datos", "pregunta": "¿Dónde venden kerosene en Lince?", "herramientas": [[], ["buscar_grifos"]], "espera": {"sin_cifras": true}},

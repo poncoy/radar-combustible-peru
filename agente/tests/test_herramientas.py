@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from agente import datos, herramientas, precio
+from agente import datos, herramientas, precio, rutas
 
 HOY = datetime.now(timezone.utc)
 VIEJA = HOY - timedelta(days=40)
@@ -15,6 +15,7 @@ def grifo(codigo, lat, valor, fecha=HOY, distrito="LINCE"):
 
 @pytest.fixture(autouse=True)
 def muestra(monkeypatch):
+    monkeypatch.setenv("AGENTE_SIN_RUTAS", "1")      # ninguna prueba sale a internet
     monkeypatch.setattr(datos, "productos", lambda: [
         ("126", "Gasohol regular", "Galones"), ("127", "Gasohol premium", "Galones"),
         ("49", "GLP vehicular", "Galones")])
@@ -111,3 +112,33 @@ def test_viaje_al_mismo_distrito_o_desconocido_da_error(dos_distritos):
     dos_distritos(9.0)
     assert "error" in herramientas.comparar_viaje("glp", "Lince", "lince")
     assert "error" in herramientas.comparar_viaje("glp", "Lince", "Cusco")
+
+
+def test_con_un_lugar_conocido_usa_ruta_real_y_trafico(dos_distritos, monkeypatch):
+    dos_distritos(9.50)
+    monkeypatch.setattr(rutas, "ubicar", lambda lugar, distrito, centro: (-12.09, -77.03))
+    monkeypatch.setattr(rutas, "medir", lambda origen, destinos: [(12.0, 20.0)] * len(destinos))
+    punta = herramientas.comparar_viaje("glp", "Lince", "Surco", lugar_actual="mi esquina", hora=19)
+    noche = herramientas.comparar_viaje("glp", "Lince", "Surco", lugar_actual="mi esquina", hora=23)
+    ir = punta["ir_solo_a_cargar"]
+    assert punta["supuestos"]["origen"] == "mi esquina"
+    assert ir["km_de_ida"] == 12.0 and ir["minutos_ida_vuelta_sin_trafico"] == 40
+    assert ir["minutos_ida_vuelta"] == round(2 * (8.5 + 2.38 * 20))
+    assert noche["ir_solo_a_cargar"]["minutos_ida_vuelta"] == round(2 * (7.6 + 1.26 * 20))
+
+
+def test_si_no_encuentra_el_lugar_usa_el_centro_y_lo_dice(monkeypatch):
+    monkeypatch.setattr(rutas, "ubicar", lambda *a: None)
+    r = herramientas.buscar_grifos("glp", "Lince", lugar="sitio que no existe")
+    assert r["supuestos"]["origen"] == "centro del distrito"
+    assert r["supuestos"]["lugar_no_encontrado"] == "sitio que no existe"
+
+
+def test_mas_baratos_de_todo_lima_ordena_y_deja_antiguos_al_final(monkeypatch):
+    viejo = HOY - timedelta(days=400)
+    monkeypatch.setattr(datos, "precios_de", lambda cod: [
+        ("1", "CARO", "LINCE", "AV 1", -12.08, -77.03, 9.0, HOY),
+        ("2", "VIEJO", "ATE", "AV 2", -12.02, -76.91, 5.0, viejo),
+        ("3", "BARATO", "COMAS", "AV 3", -11.93, -77.05, 7.0, HOY)])
+    r = herramientas.mas_baratos_lima("GLP")
+    assert [g["grifo"] for g in r["mas_baratos_en_lima_y_callao"]] == ["BARATO", "CARO", "VIEJO"]

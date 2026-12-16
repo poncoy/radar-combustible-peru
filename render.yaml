@@ -1,0 +1,24 @@
+# Servicio del chat en Render (plan gratis). Las dos claves se escriben en Render, nunca aquí.
+services:
+  - type: web
+    name: radar-combustible-agente
+    runtime: python
+    plan: free
+    buildCommand: pip install -r agente/requirements.txt
+    startCommand: python -m agente.servidor
+    healthCheckPath: /
+    buildFilter:
+      paths:
+        - agente/**
+        - src/config.py
+        - analisis/factor_rodeo.json
+        - render.yaml
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.2
+      - key: AGENTE_PUBLICO
+        value: "1"
+      - key: GOOGLE_API_KEY
+        sync: false
+      - key: AGENTE_DATABASE_URL
+        sync: false

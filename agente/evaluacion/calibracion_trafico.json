@@ -1,0 +1,314 @@
+{
+ "fuente": "Google Maps, rango 'normalmente' para salir el miércoles 16/12/2026; se usa el punto medio del rango",
+ "horas": {
+  "punta": "18:30",
+  "dia": "11:00",
+  "noche": "23:30"
+ },
+ "modelo": "minutos = base + factor * minutos_OSRM",
+ "ajuste": {
+  "punta": {
+   "base_min": 8.5,
+   "factor": 2.38,
+   "error_mediano_%": 18,
+   "error_mediano_17kmh_%": 28,
+   "error_mediano_osrm_sin_ajuste_%": 67
+  },
+  "dia": {
+   "base_min": 6.1,
+   "factor": 2.05,
+   "error_mediano_%": 11,
+   "error_mediano_17kmh_%": 24,
+   "error_mediano_osrm_sin_ajuste_%": 60
+  },
+  "noche": {
+   "base_min": 7.6,
+   "factor": 1.26,
+   "error_mediano_%": 13,
+   "error_mediano_17kmh_%": 23,
+   "error_mediano_osrm_sin_ajuste_%": 43
+  }
+ },
+ "rutas": [
+  {
+   "de": "LA CRUCETA",
+   "a": "MIRAFLORES",
+   "desde": [
+    -12.15625,
+    -76.99001
+   ],
+   "hasta": [
+    -12.12028,
+    -77.02804
+   ],
+   "osrm_km": 6.7,
+   "osrm_min": 8.3,
+   "google_min": {
+    "punta": [
+     16,
+     50
+    ],
+    "dia": [
+     18,
+     45
+    ],
+    "noche": [
+     12,
+     28
+    ]
+   }
+  },
+  {
+   "de": "LINCE",
+   "a": "LA VICTORIA",
+   "desde": [
+    -12.0838,
+    -77.0369
+   ],
+   "hasta": [
+    -12.07236,
+    -77.02032
+   ],
+   "osrm_km": 2.9,
+   "osrm_min": 5.6,
+   "google_min": {
+    "punta": [
+     10,
+     24
+    ],
+    "dia": [
+     9,
+     22
+    ],
+    "noche": [
+     7,
+     16
+    ]
+   }
+  },
+  {
+   "de": "MIRAFLORES",
+   "a": "SURQUILLO",
+   "desde": [
+    -12.12028,
+    -77.02804
+   ],
+   "hasta": [
+    -12.11167,
+    -77.01427
+   ],
+   "osrm_km": 3.2,
+   "osrm_min": 5.7,
+   "google_min": {
+    "punta": [
+     10,
+     24
+    ],
+    "dia": [
+     10,
+     22
+    ],
+    "noche": [
+     7,
+     14
+    ]
+   }
+  },
+  {
+   "de": "JESUS MARIA",
+   "a": "SAN MIGUEL",
+   "desde": [
+    -12.0757,
+    -77.0445
+   ],
+   "hasta": [
+    -12.07583,
+    -77.09085
+   ],
+   "osrm_km": 6.4,
+   "osrm_min": 10.6,
+   "google_min": {
+    "punta": [
+     18,
+     55
+    ],
+    "dia": [
+     14,
+     40
+    ],
+    "noche": [
+     12,
+     35
+    ]
+   }
+  },
+  {
+   "de": "SAN JUAN DE LURIGANCHO",
+   "a": "LA VICTORIA",
+   "desde": [
+    -11.98857,
+    -76.99172
+   ],
+   "hasta": [
+    -12.07236,
+    -77.02032
+   ],
+   "osrm_km": 13.2,
+   "osrm_min": 23.3,
+   "google_min": {
+    "punta": [
+     35,
+     75
+    ],
+    "dia": [
+     35,
+     80
+    ],
+    "noche": [
+     26,
+     50
+    ]
+   }
+  },
+  {
+   "de": "SAN MIGUEL",
+   "a": "LOS OLIVOS",
+   "desde": [
+    -12.07583,
+    -77.09085
+   ],
+   "hasta": [
+    -11.96934,
+    -77.07468
+   ],
+   "osrm_km": 14.8,
+   "osrm_min": 21.0,
+   "google_min": {
+    "punta": [
+     40,
+     100
+    ],
+    "dia": [
+     30,
+     75
+    ],
+    "noche": [
+     28,
+     55
+    ]
+   }
+  },
+  {
+   "de": "ATE",
+   "a": "CALLAO",
+   "desde": [
+    -12.0366,
+    -76.91356
+   ],
+   "hasta": [
+    -12.01772,
+    -77.11812
+   ],
+   "osrm_km": 26.4,
+   "osrm_min": 32.7,
+   "google_min": {
+    "punta": [
+     65,
+     130
+    ],
+    "dia": [
+     50,
+     100
+    ],
+    "noche": [
+     40,
+     70
+    ]
+   }
+  },
+  {
+   "de": "COMAS",
+   "a": "CHORRILLOS",
+   "desde": [
+    -11.92913,
+    -77.04816
+   ],
+   "hasta": [
+    -12.1866,
+    -77.0025
+   ],
+   "osrm_km": 34.8,
+   "osrm_min": 44.9,
+   "google_min": {
+    "punta": [
+     80,
+     140
+    ],
+    "dia": [
+     65,
+     150
+    ],
+    "noche": [
+     45,
+     80
+    ]
+   }
+  },
+  {
+   "de": "SANTIAGO DE SURCO",
+   "a": "LOS OLIVOS",
+   "desde": [
+    -12.12826,
+    -76.98734
+   ],
+   "hasta": [
+    -11.96934,
+    -77.07468
+   ],
+   "osrm_km": 29.9,
+   "osrm_min": 31.9,
+   "google_min": {
+    "punta": [
+     65,
+     140
+    ],
+    "dia": [
+     45,
+     100
+    ],
+    "noche": [
+     35,
+     60
+    ]
+   }
+  },
+  {
+   "de": "SAN BORJA",
+   "a": "LURIN",
+   "desde": [
+    -12.09678,
+    -76.99424
+   ],
+   "hasta": [
+    -12.27662,
+    -76.87424
+   ],
+   "osrm_km": 30.3,
+   "osrm_min": 31.0,
+   "google_min": {
+    "punta": [
+     40,
+     75
+    ],
+    "dia": [
+     35,
+     60
+    ],
+    "noche": [
+     28,
+     45
+    ]
+   }
+  }
+ ]
+}

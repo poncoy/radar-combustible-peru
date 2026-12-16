@@ -42,6 +42,7 @@ def cargar_muestra() -> dict:
     datos.cambios_de = lambda g, p: cambios.get(f"{g}|{p}", [])
     datos.corridas = lambda: tuple(fecha(t) for t in m["corridas"])
     herramientas._ahora = lambda: fecha(m["ahora"])
+    os.environ["AGENTE_SIN_RUTAS"] = "1"      # sin servicios de mapas: resultados reproducibles
     return m
 
 
