@@ -11,13 +11,22 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from agente import preguntar, topes
+from agente import guardas, preguntar, tarjetas, topes
 
 PAGINA = Path(__file__).parent / "web" / "index.html"
 MAX_CARACTERES = 300
 MAX_ANTERIORES = 3
 PUBLICO = os.environ.get("AGENTE_PUBLICO") == "1"
 TOPES = topes.Topes()
+
+
+def _tarjeta(r: dict) -> dict:
+    try:
+        t = tarjetas.desde(r)
+    except Exception as e:      # si la tarjeta falla, la respuesta sale igual en texto
+        print(f"error al armar la tarjeta: {type(e).__name__}", file=sys.stderr, flush=True)
+        return {}
+    return {"tarjeta": t} if t else {}
 
 
 def responder(cuerpo: bytes) -> tuple[int, dict]:
@@ -37,7 +46,11 @@ def responder(cuerpo: bytes) -> tuple[int, dict]:
     except Exception as e:      # el detalle queda en la consola; al navegador no se le muestra
         print(f"error del agente: {type(e).__name__}", file=sys.stderr, flush=True)
         return 502, {"error": "No pude responder ahora. Intenta de nuevo en un momento."}
-    return 200, {"respuesta": r["respuesta"] or "No obtuve respuesta. Intenta reformular la pregunta.",
+    if guardas.cifras_inventadas(r["respuesta"], r["resultados"], [texto, *anteriores]):
+        print("respuesta descartada: traía cifras que no salen de los datos", file=sys.stderr, flush=True)
+        return 200, {"respuesta": "No pude armar esa respuesta con datos confiables. ¿Me la preguntas de otra forma?",
+                     "herramientas": [], "segundos": r["segundos"], "tokens": 0, "costo_usd": r["costo_usd"]}
+    return 200, {**_tarjeta(r), "respuesta": r["respuesta"] or "No obtuve respuesta. Intenta reformular la pregunta.",
                  "herramientas": [nombre for nombre, _ in r["herramientas"]],
                  "segundos": r["segundos"],
                  "tokens": r["tokens_entrada"] + r["tokens_salida"],

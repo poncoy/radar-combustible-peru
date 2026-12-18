@@ -3,6 +3,7 @@ import json
 import unicodedata
 from datetime import date, datetime
 from pathlib import Path
+from statistics import mean, median
 from zoneinfo import ZoneInfo
 
 from agente import datos, precio, rutas
@@ -179,6 +180,168 @@ def mas_baratos_lima(combustible: str, limite: int = 3) -> dict:
     return {"combustible": nombre, "unidad": unidad,
             "datos_actualizados": _dia_y_hora(datos.corridas()[0]),
             "mas_baratos_en_lima_y_callao": fichas[:max(1, min(int(limite), 10))]}
+
+
+def mas_caros(combustible: str, distrito: str = "", limite: int = 3) -> dict:
+    """Los grifos con el precio de surtidor más ALTO, en un distrito o en toda Lima Metropolitana y Callao.
+
+    Args:
+        combustible: nombre o código (gasohol regular, gasohol premium, GLP, GNV, diésel B5...).
+        distrito: distrito donde buscar. Vacío = toda Lima y Callao.
+        limite: cuántos grifos devolver (1 a 10).
+    """
+    producto = _combustible(combustible)
+    if producto is None:
+        return {"error": "Combustible no reconocido o ambiguo",
+                "opciones": [p[1] for p in datos.productos()]}
+    codigo, nombre, unidad = producto
+    filas = datos.precios_de(codigo)
+    donde = "Lima y Callao"
+    if distrito.strip():
+        lugar = _distrito(distrito, datos.distritos())
+        if lugar is None:
+            return {"error": f"No hay datos del distrito '{distrito}' (solo Lima Metropolitana y Callao)"}
+        donde = lugar[0]
+        filas = [f for f in filas if f[2] == donde]
+    ahora = _ahora()
+    fichas = [_ficha(f, ahora) for f in filas]
+    fichas.sort(key=lambda g: (g["precio_antiguo"], -g["precio_surtidor"]))
+    return {"combustible": nombre, "unidad": unidad, "donde": donde,
+            "datos_actualizados": _dia_y_hora(datos.corridas()[0]),
+            "mas_caros": fichas[:max(1, min(int(limite), 10))]}
+
+
+def zonas_por_precio(combustible: str, orden: str = "caras", limite: int = 3) -> dict:
+    """Qué distritos de Lima y Callao están más caros o más baratos, según su precio típico (mediana).
+
+    Args:
+        combustible: nombre o código (gasohol regular, gasohol premium, GLP, GNV, diésel B5...).
+        orden: "caras" o "baratas".
+        limite: cuántos distritos devolver (1 a 10).
+    """
+    producto = _combustible(combustible)
+    if producto is None:
+        return {"error": "Combustible no reconocido o ambiguo",
+                "opciones": [p[1] for p in datos.productos()]}
+    codigo, nombre, unidad = producto
+    ahora = _ahora()
+    por_distrito: dict[str, list[float]] = {}
+    for fila in datos.precios_de(codigo):
+        ficha = _ficha(fila, ahora)
+        if not ficha["precio_antiguo"]:
+            por_distrito.setdefault(ficha["distrito"], []).append(ficha["precio_surtidor"])
+    zonas = [{"distrito": d, "precio_tipico": round(median(v), 2), "grifos": len(v)}
+             for d, v in por_distrito.items() if len(v) >= 3]
+    zonas.sort(key=lambda z: z["precio_tipico"], reverse=orden.lower().startswith("car"))
+    return {"combustible": nombre, "unidad": unidad, "orden": orden,
+            "criterio": "mediana del precio de surtidor, distritos con 3 grifos o más",
+            "datos_actualizados": _dia_y_hora(datos.corridas()[0]),
+            "zonas": zonas[:max(1, min(int(limite), 10))]}
+
+
+def _vigentes(codigo: str, ahora: datetime, distrito: str = "", marca: str = "") -> list[dict]:
+    """Fichas con precio vigente (no antiguo), filtradas por distrito o marca. Con lat/lon para el mapa."""
+    clave = _plano(marca)
+    fichas = []
+    for fila in datos.precios_de(codigo):
+        f = _ficha(fila, ahora)
+        if f["precio_antiguo"] or (distrito and f["distrito"] != distrito):
+            continue
+        if clave and clave not in _plano(f["grifo"]):
+            continue
+        fichas.append({**f, "lat": fila[4], "lon": fila[5]})
+    return fichas
+
+
+def _resumen(precios: list[float]) -> dict:
+    return {"promedio": round(mean(precios), 2), "mediana": round(median(precios), 2),
+            "minimo": round(min(precios), 2), "maximo": round(max(precios), 2), "grifos": len(precios)}
+
+
+def estadisticas(combustibles: str, distrito: str = "", marca: str = "") -> dict:
+    """Promedio, mediana, mínimo, máximo y cantidad de grifos de uno o varios combustibles, y el grifo
+    que cobra más parecido al promedio. Sirve para "¿cuánto cuesta en promedio?", "¿cuántos grifos
+    venden GNV?", "¿cuál es el rango de precios?". Solo cuenta precios vigentes.
+
+    Args:
+        combustibles: uno o hasta 3 combustibles separados por coma (ej. "GLP, gasolina regular").
+        distrito: limitar a un distrito. Vacío = toda Lima y Callao.
+        marca: limitar a una marca o razón social (ej. "Repsol", "Primax"). Vacío = todas.
+    """
+    pedidos = [t.strip() for t in combustibles.split(",") if t.strip()][:3]
+    productos = [_combustible(t) for t in pedidos]
+    if not productos or None in productos:
+        return {"error": "Combustible no reconocido o ambiguo", "opciones": [p[1] for p in datos.productos()]}
+    donde = "Lima y Callao"
+    if distrito.strip():
+        lugar = _distrito(distrito, datos.distritos())
+        if lugar is None:
+            return {"error": f"No hay datos del distrito '{distrito}' (solo Lima Metropolitana y Callao)"}
+        donde = distrito_nombre = lugar[0]
+    else:
+        distrito_nombre = ""
+    ahora = _ahora()
+    por_combustible, filas = {}, []
+    for codigo, nombre, unidad in productos:
+        fichas = _vigentes(codigo, ahora, distrito_nombre, marca)
+        if not fichas:
+            return {"error": f"No hay grifos con {nombre} y precio vigente" + (f" de la marca {marca}" if marca else "")
+                             + f" en {donde}"}
+        por_combustible[codigo] = {f["codigo_grifo"]: f for f in fichas}
+        filas.append({"combustible": nombre, "unidad": unidad,
+                      **_resumen([f["precio_surtidor"] for f in fichas])})
+    promedios = {c: next(r for r in filas if r["combustible"] == n)["promedio"]
+                 for c, n, _u in productos}
+    comunes = set.intersection(*(set(d) for d in por_combustible.values()))
+    tipico = None
+    if comunes:
+        def desvio(k):
+            return sum(abs(por_combustible[c][k]["precio_surtidor"] / promedios[c] - 1) for c in por_combustible)
+        k = min(sorted(comunes), key=desvio)
+        base = next(iter(por_combustible.values()))[k]
+        tipico = {"grifo": base["grifo"], "distrito": base["distrito"], "direccion": base["direccion"],
+                  "lat": base["lat"], "lon": base["lon"], "codigo_grifo": k,
+                  "precios": [{"combustible": n, "precio_surtidor": por_combustible[c][k]["precio_surtidor"]}
+                              for c, n, _u in productos]}
+    return {"donde": donde + (f", marca {marca}" if marca else ""), "criterio": "solo precios vigentes",
+            **({"aviso_marca": "Osinergmin no informa la marca comercial: solo cuenta los grifos cuya razón social lleva ese nombre, que pueden ser pocos."} if marca else {}),
+            "datos_actualizados": _dia_y_hora(datos.corridas()[0]),
+            "combustibles": filas, "grifos_que_venden_todos": len(comunes),
+            "grifo_mas_parecido_al_promedio": tipico}
+
+
+def comparar_grupos(combustible: str, grupos: str) -> dict:
+    """Compara el precio de un combustible entre 2 a 4 distritos y/o marcas (ej. "Repsol, Primax" o
+    "Surco, Miraflores, San Isidro"). Para "¿dónde es más barato, X o Y?", "¿qué marca cobra menos?".
+
+    Args:
+        combustible: nombre o código (gasohol regular, gasohol premium, GLP, GNV, diésel B5...).
+        grupos: 2 a 4 distritos o marcas separados por coma.
+    """
+    producto = _combustible(combustible)
+    if producto is None:
+        return {"error": "Combustible no reconocido o ambiguo", "opciones": [p[1] for p in datos.productos()]}
+    codigo, nombre, unidad = producto
+    pedidos = [g.strip() for g in grupos.split(",") if g.strip()][:4]
+    if len(pedidos) < 2:
+        return {"error": "Dame al menos dos distritos o marcas para comparar"}
+    ahora, lista, resultado = _ahora(), datos.distritos(), []
+    for pedido in pedidos:
+        lugar = _distrito(pedido, lista)
+        fichas = _vigentes(codigo, ahora, distrito=lugar[0] if lugar else "", marca="" if lugar else pedido)
+        if not fichas:
+            return {"error": f"No encontré grifos con {nombre} y precio vigente para '{pedido}'"}
+        barato = min(fichas, key=lambda f: f["precio_surtidor"])
+        resultado.append({"grupo": lugar[0] if lugar else pedido.strip().title(), "tipo": "distrito" if lugar else "marca",
+                          **_resumen([f["precio_surtidor"] for f in fichas]),
+                          "mas_barato": {k: barato[k] for k in ("codigo_grifo", "grifo", "distrito", "direccion",
+                                                               "precio_surtidor", "lat", "lon")}})
+    resultado.sort(key=lambda g: g["promedio"])
+    return {"combustible": nombre, "unidad": unidad, "criterio": "promedio de precios vigentes",
+            "datos_actualizados": _dia_y_hora(datos.corridas()[0]),
+            **({"aviso_marca": "Osinergmin no informa la marca comercial: solo cuenta los grifos cuya razón social lleva ese nombre, que pueden ser pocos."} if any(g["tipo"] == "marca" for g in resultado) else {}),
+            "grupos": resultado,
+            "diferencia_de_promedios": round(resultado[-1]["promedio"] - resultado[0]["promedio"], 2)}
 
 
 def comparar_viaje(combustible: str, distrito_actual: str, distrito_destino: str, galones: float = 0,

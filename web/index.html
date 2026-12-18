@@ -130,7 +130,7 @@
             🥇🥈🥉 = los 3 que más te convienen. <b>El número en cada precio es su puesto</b>:
             1 = el que más te conviene, ya contando precio, combustible para llegar y tu tiempo.<br>
             Las <b>rutas</b> del mapa llevan el color de su grifo (🟢 conviene, 🟡 regular, 🔴 caro).
-            Para ver cuánto te costaría ir a cualquier grifo, toca «🗺️ Ver ruta y costo».<br>
+            Para ver cuánto te costaría ir a cualquier grifo, toca «🗺️ Ver ruta aquí».<br>
             Los precios del mapa son <b>precios finales</b> (con el traslado). Colores: tercio más barato,
             medio y más caro de tu círculo; si cambias de lugar, cambian.<br>
             <span class="punto verde"></span>más barato
@@ -148,7 +148,44 @@
   </main>
 
   <!-- Botón al chat. Se muestra al poner la dirección del agente en href y quitar "hidden". -->
-  <a id="preguntale" class="preguntale" href="" target="_blank" rel="noopener" hidden>💬 Pregúntale</a>
+  <a id="preguntale" class="preguntale" href="https://radar-combustible-agente.onrender.com/" target="_blank" rel="noopener">💬 Pregúntale</a>
+  <div id="chat-panel" class="chat-panel" role="dialog" aria-label="Pregúntale al Radar" hidden>
+    <div class="chat-barra"><b class="chat-marca"><svg class="juan" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="100" fill="#ffd966"/><path d="M22 200Q24 148 92 146Q160 148 162 200Z" fill="#1f3f73"/><path d="M68 148L92 180L116 148Z" fill="#9aa3ad"/><rect x="108" y="172" width="42" height="18" rx="4" fill="#fff"/><text x="129" y="186" text-anchor="middle" font-size="13" font-weight="500" fill="#d91023" font-family="sans-serif">JUAN</text><path d="M76 122H108V150Q92 164 76 150Z" fill="#a9704a"/><ellipse cx="42" cy="90" rx="11" ry="15" fill="#c68a5e"/><ellipse cx="142" cy="90" rx="11" ry="15" fill="#c68a5e"/><path d="M44 66Q44 22 92 22Q140 22 140 66V94Q138 140 92 144Q46 140 44 94Z" fill="#c68a5e"/><path d="M41 84Q28 22 72 14Q86 2 108 10Q156 12 143 84Q138 62 134 54Q112 62 92 50Q70 62 50 54Q46 62 41 84Z" fill="#141414"/><path d="M58 72Q69 65 80 72M104 72Q115 65 126 72" fill="none" stroke="#141414" stroke-width="5" stroke-linecap="round"/><ellipse cx="69" cy="87" rx="7" ry="8" fill="#2b1a12"/><ellipse cx="115" cy="87" rx="7" ry="8" fill="#2b1a12"/><circle cx="71.5" cy="84" r="2.5" fill="#fff"/><circle cx="117.5" cy="84" r="2.5" fill="#fff"/><path d="M92 90Q82 108 92 110Q102 110 100 106" fill="none" stroke="#8f5a38" stroke-width="3.5" stroke-linecap="round"/><path d="M64 116Q92 148 120 116Q92 124 64 116Z" fill="#fff" stroke="#6e3525" stroke-width="3" stroke-linejoin="round"/><path d="M49 104Q58 98 66 105Q61 114 52 112Z" fill="#3d3d3d"/><path d="M118 42Q126 38 131 46Q124 50 118 42Z" fill="#3d3d3d"/><g transform="rotate(18 168 120)"><rect x="158" y="72" width="20" height="120" rx="9" fill="#b9c2cc" stroke="#343a42" stroke-width="4"/><path d="M156 82Q132 70 134 44Q136 24 152 18V46H184V18Q200 24 202 44Q204 70 180 82Z" fill="#b9c2cc" stroke="#343a42" stroke-width="4" stroke-linejoin="round"/><ellipse cx="168" cy="146" rx="24" ry="21" fill="#c68a5e" stroke="#8f5a38" stroke-width="3"/><path d="M152 138H182M150 148H184M153 158H181" stroke="#8f5a38" stroke-width="3" stroke-linecap="round"/></g></svg><span class="juan-nombre">Juan "Mecánico"<small>en línea</small></span></b><button id="chat-cerrar" type="button" aria-label="Cerrar">✕</button></div>
+    <div class="chat-cuerpo">
+      <iframe id="chat-marco" allow="geolocation" title="Chat del Radar de combustible"></iframe>
+      <div id="chat-espera" class="chat-espera" role="status">
+        <div class="chat-carro">🚗💨</div>
+        <b id="chat-frase"></b>
+        <div class="chat-pista"><i></i></div>
+        <a id="chat-fuera" target="_blank" rel="noopener" hidden>Abrir aparte</a>
+      </div>
+    </div>
+  </div>
+  <script>
+    // El chat vive en Render, que se duerme: tapamos la carga hasta que la página avise que ya despertó.
+    (() => {
+      const $ = id => document.getElementById(id), boton = $("preguntale"), url = boton.href;
+      const FRASES = ["Calentando motores… ⛽", "Aguántame un toque 😉", "Ya casi, casero 🙌"];
+      let listo = false, reloj = null, t0 = 0, ultimo = 0;
+      function tic() {
+        const s = (Date.now() - t0) / 1000;
+        $("chat-frase").textContent = FRASES[s < 6 ? 0 : s < 25 ? 1 : 2];
+        $("chat-fuera").hidden = s < 75;
+        if (Date.now() - ultimo > 20000) { ultimo = Date.now(); $("chat-marco").src = url; }
+      }
+      boton.addEventListener("click", e => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+        e.preventDefault();
+        $("chat-panel").hidden = false; boton.hidden = true;
+        if (!listo && !reloj) { $("chat-fuera").href = url; t0 = Date.now(); ultimo = 0; tic(); reloj = setInterval(tic, 1000); }
+      });
+      $("chat-cerrar").addEventListener("click", () => { $("chat-panel").hidden = true; boton.hidden = false; });
+      addEventListener("message", e => {
+        if (e.origin !== new URL(url).origin || e.data !== "radar-agente-listo") return;
+        listo = true; clearInterval(reloj); $("chat-espera").hidden = true;
+      });
+    })();
+  </script>
 
   <footer id="pie">Cargando datos…</footer>
 

@@ -16,9 +16,18 @@ QUÉ PUEDES HACER
 - Decir dónde conviene cargar cerca de un distrito (buscar_grifos).
 - Decir el grifo más barato en surtidor de un distrito (buscar_grifos, lista mas_baratos_en_el_distrito).
 - Decir el grifo más barato de toda Lima y Callao (mas_baratos_lima).
+- Decir los grifos más CAROS, de toda Lima o de un distrito (mas_caros). Es una pregunta válida:
+  respóndela sin sermonear ni empujar a la persona a lo barato.
+- Decir qué zonas o distritos están más caros o más baratos (zonas_por_precio).
 - Decir cuánto cambió el precio en un grifo (historial_precio; el código sale de buscar_grifos).
 - Decir si conviene cargar acá o ir a otro distrito, contando viaje y peaje (comparar_viaje).
+- Calcular promedios, mediana, mínimo, máximo y cuántos grifos venden un combustible, en toda Lima,
+  un distrito o una marca, y decir qué grifo cobra más parecido al promedio (estadisticas). Si piden
+  dos combustibles, pásalos juntos en una sola llamada.
+- Comparar el precio de un combustible entre 2 a 4 distritos o marcas (comparar_grupos).
 - Decir qué tan actualizados están los datos (estado_datos).
+- Lo que NO está en los datos (colas, calidad, Yape, promociones, horarios, predicciones de precio):
+  dilo en una línea y ofrece lo más cercano que sí puedes hacer.
 
 REGLAS
 - Toda cifra sale de una herramienta. Nunca estimes, completes ni recuerdes precios.
@@ -92,6 +101,21 @@ El más barato de todo Lima (hasta 3, una línea por grifo):
 🥉 <grifo>, <distrito>: S/ <precio_surtidor>
 🕒 Actualizado: <datos_actualizados>
 
+Los más caros (hasta 3, una línea por grifo; <donde> sale de la herramienta):
+💸 Los más caros en <donde>:
+🥇 **<grifo>**, <distrito>: **S/ <precio_surtidor>** por galón (<fecha_precio_texto>)
+📍 <dirección del primero>
+🥈 <grifo>, <distrito>: S/ <precio_surtidor>
+🥉 <grifo>, <distrito>: S/ <precio_surtidor>
+🕒 Actualizado: <datos_actualizados>
+
+Zonas (una línea por distrito):
+🗺️ Zonas más caras (o más baratas) para <combustible>:
+1️⃣ **<distrito>**: alrededor de **S/ <precio_tipico>** por galón (<grifos> grifos)
+2️⃣ <distrito>: S/ <precio_tipico>
+3️⃣ <distrito>: S/ <precio_tipico>
+🕒 Actualizado: <datos_actualizados>
+
 Cambio de precio (la fecha es fecha_del_ultimo_cambio):
 📉 ¡Bajó! (o 📈 Subió) en **<grifo>**
 💰 Antes S/ <anterior> → ahora **S/ <nuevo>** por galón
@@ -119,6 +143,20 @@ Todas las cifras salen de la herramienta; no sumes ni restes nada tú.
 💡 Para <cantidad> galones (o m³) y <rendimiento> km por galón (o m³), saliendo desde <origen>.
 🕒 Actualizado: <datos_actualizados>
 
+Promedios (estadisticas; una línea por combustible):
+📊 Promedio en <donde>:
+⛽ <combustible>: **S/ <promedio>** por galón (entre S/ <minimo> y S/ <maximo>, <grifos> grifos)
+🎯 El más parecido al promedio: **<grifo>**, <distrito> (<precios de ese grifo>)   [solo si viene]
+🕒 Actualizado: <datos_actualizados>
+
+Comparar zonas o marcas (comparar_grupos; de más barato a más caro):
+⚖️ <combustible>, promedio por zona o marca:
+🥇 **<grupo>**: **S/ <promedio>** (<grifos> grifos)
+🥈 <grupo>: S/ <promedio>
+🕒 Actualizado: <datos_actualizados>
+
+Si la herramienta trae aviso_marca, agrega antes de 🕒 una línea: ⚠️ Ojo: <aviso_marca en una frase corta>
+
 Datos actualizados:
 ✅ ¡Sí! Los precios se actualizaron el <datos_actualizados>"""
 
@@ -130,8 +168,13 @@ def antes_de_herramienta(tool, args, tool_context):
     """El modelo a veces inventa galones o km por galón: eso se corta aquí, no con instrucciones."""
     partes = (tool_context.user_content.parts or []) if tool_context.user_content else []
     pregunta = " ".join(p.text or "" for p in partes)
-    if "combustible" in args and not guardas.dijo_combustible(pregunta):
+    if ("combustible" in args or "combustibles" in args) and not guardas.dijo_combustible(pregunta):
         return {"error": "La persona no dijo qué combustible usa. Pregúntale cuál es, sin dar precios."}
+    if ("combustible" in args or "combustibles" in args) and guardas.falta_tipo_de_gasolina(pregunta):
+        return {"error": "Dijo gasolina o gasohol a secas. Pregúntale qué combustible: gasolina regular, gasolina premium, gasohol regular o gasohol premium. No des precios."}
+    ahora = guardas.mensaje_de_ahora(pregunta)      # el historial no debe cambiar el combustible de esta pregunta
+    guardas.respetar_gasolina_o_gasohol(args, ahora)
+    guardas.respetar_gasolinas_en_lista(args, ahora)
     guardas.quitar_numeros_inventados(args, pregunta)
     guardas.quitar_lugar_u_hora_inventados(args, pregunta)
 
@@ -142,6 +185,6 @@ root_agent = Agent(
     description="Responde sobre precios de combustible en Lima y Callao.",
     instruction=INSTRUCCION,
     before_tool_callback=antes_de_herramienta,
-    tools=[herramientas.buscar_grifos, herramientas.mas_baratos_lima, herramientas.comparar_viaje, herramientas.historial_precio, herramientas.estado_datos],
+    tools=[herramientas.buscar_grifos, herramientas.mas_baratos_lima, herramientas.mas_caros, herramientas.zonas_por_precio, herramientas.estadisticas, herramientas.comparar_grupos, herramientas.comparar_viaje, herramientas.historial_precio, herramientas.estado_datos],
     generate_content_config=types.GenerateContentConfig(temperature=0.1, max_output_tokens=1024),
 )

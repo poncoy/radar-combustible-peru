@@ -16,8 +16,9 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
-from agente import datos, herramientas, precio, preguntar
+from agente import datos, guardas, herramientas, precio, preguntar
 from agente.evaluacion.trazabilidad import sin_respaldo
+from src import config
 
 AQUI = Path(__file__).parent
 SEGUNDOS_POR_LLAMADA = 4.3        # nivel gratuito: 15 llamadas por minuto
@@ -57,8 +58,26 @@ def base_sql(m: dict) -> sqlite3.Connection:
     return db
 
 
+def _vigentes_muestra(m: dict, producto: str, distrito: str | None = None) -> list[list]:
+    """Filas con precio vigente, calculadas aquí con las fechas de la foto (no con el código del agente)."""
+    hoy = datetime.fromisoformat(m["ahora"]).astimezone(herramientas.LIMA).date()
+    return [f for f in m["precios"][producto]
+            if (not distrito or f[2] == distrito)
+            and (hoy - datetime.fromisoformat(f[7]).astimezone(herramientas.LIMA).date()).days <= config.DIAS_PRECIO_ANTIGUO]
+
+
 def esperado(espera: dict, m: dict, db: sqlite3.Connection) -> tuple[list[float], list[str]]:
     """(cifras que la respuesta debe traer, nombres de los que debe traer al menos uno)."""
+    if q := espera.get("promedio"):         # {"productos": [...], "distrito"?: ...}
+        return [round(statistics.mean(f[6] for f in _vigentes_muestra(m, p, q.get("distrito"))), 2)
+                for p in q["productos"]], []
+    if q := espera.get("grupos"):           # {"producto": ..., "distritos": [...]}
+        return [round(statistics.mean(f[6] for f in _vigentes_muestra(m, q["producto"], d)), 2)
+                for d in q["distritos"]], []
+    if q := espera.get("extremo"):          # {"producto", "modo": "min"|"max", "distrito"?}
+        filas = _vigentes_muestra(m, q["producto"], q.get("distrito"))
+        mejor = (min if q["modo"] == "min" else max)(f[6] for f in filas)
+        return [mejor], [f[1] for f in filas if f[6] == mejor]
     if q := espera.get("surtidor"):
         filas = db.execute("""SELECT precio, nombre FROM precio WHERE producto = :producto AND distrito = :distrito
                               AND precio = (SELECT min(precio) FROM precio
@@ -167,6 +186,8 @@ async def correr(nombre: str, ids: list[str]) -> None:
     for caso in [c for c in casos if not ids or c["id"] in ids]:
         try:
             r = await preguntar.preguntar(caso["pregunta"])
+            if guardas.cifras_inventadas(r["respuesta"], r["resultados"], [caso["pregunta"]]):   # igual que en el servidor
+                r = {**r, "respuesta": "No pude armar esa respuesta con datos confiables. ¿Me la preguntas de otra forma?"}
             fila = {**caso, **calificar(caso, r, m, db), "error": None,
                     **{k: r[k] for k in ("respuesta", "herramientas", "resultados", "llamadas_modelo", "tokens_entrada",
                                          "tokens_salida", "segundos", "costo_usd")}}

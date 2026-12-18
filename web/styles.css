@@ -49,7 +49,7 @@ details label input { margin-top: 4px; }
 .detalle { font-size: .78rem; color: var(--suave); margin-top: 3px; }
 .ahorro { font-weight: 700; font-size: .95rem; }
 .ahorro.positivo { color: var(--verde); } .ahorro.negativo { color: var(--rojo); } .ahorro.neutro { color: var(--suave); }
-.llegar { font-size: .85rem; color: #fff; background: var(--azul); padding: 4px 10px; border-radius: 6px; text-decoration: none; white-space: nowrap; }
+.llegar { font-size: .85rem; color: #1f2328; background: #fff; border: 1px solid #d0d7de; padding: 4px 10px; border-radius: 6px; text-decoration: none; white-space: nowrap; }
 
 footer { font-size: .72rem; color: var(--suave); padding: 6px 16px; border-top: 1px solid var(--borde); background: #fff; }
 footer a { color: inherit; }
@@ -116,17 +116,24 @@ footer a { color: inherit; }
 .globo-novende { font-size: .76rem; color: var(--suave); margin-top: 6px; }
 .globo-pie { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin-top: 8px; }
 .globo-pie small { color: var(--suave); font-size: .72rem; line-height: 1.25; }
-.globo-pie .llegar { color: #fff; }
+.globo-pie .llegar { color: #1f2328; }
 .equilibrio { font-size: .76rem; color: var(--texto); margin-top: 5px; line-height: 1.35; border-top: 1px dashed var(--borde); padding-top: 5px; }
-.pin.top { width: 76px; font-size: 13px; line-height: 24px; border: 2px solid #1f2328; border-radius: 13px; }
+.pin.top { display: flex; align-items: center; gap: 4px; height: 42px; padding: 0 7px 0 3px; border: 3px solid #fff; border-radius: 26px;
+  box-shadow: 0 0 0 2px #1f2328, 0 3px 8px rgba(0, 0, 0, .3); text-align: left; }
+.pin-med { font-size: 27px; line-height: 1; }
+.pin-txt { font-size: 17px; line-height: 1.05; }
+.pin.top.menor { height: 31px; border-width: 2px; }
+.pin.menor .pin-med { font-size: 20px; }
+.pin.menor .pin-txt { font-size: 14px; white-space: nowrap; }
+.pin-txt small { display: block; font-size: 10.5px; white-space: nowrap; }
 .pin.cercano { outline: 2px dashed #1f2328; outline-offset: 1px; }
-.medalla { font-size: 1.05rem; margin-right: 4px; }
+.medalla { font-size: 1.7rem; margin-right: 6px; vertical-align: middle; }
 .mejor { margin-top: 6px; padding: 6px 8px; background: #e8f5e9; border-radius: 6px; }
 .etq { font-size: .7rem; font-weight: 600; }
 .etq-verde { color: var(--verde); } .etq-ambar { color: #9a6700; }
 .etq-rojo { color: var(--rojo); } .etq-gris { color: #6e7781; }
 .globo-act { font-size: .74rem; color: var(--suave); margin: -4px 0 6px; }
-.globo-ir { display: block; text-align: center; margin-bottom: 8px; color: #fff !important; }
+.globo-ir { display: block; text-align: center; margin-bottom: 8px; color: #1f2328 !important; }
 .etq-fecha { font-size: .68rem; color: var(--suave); }
 .viaje { font-size: .78rem; line-height: 1.45; margin-top: 6px; border-top: 1px dashed var(--borde); padding-top: 6px; }
 .cuenta { margin-top: 4px; padding: 5px 7px; border-radius: 6px; }
@@ -151,7 +158,7 @@ footer a { color: inherit; }
 .cuenta-tabla td { padding: 2px 0; } .cuenta-tabla td:last-child { text-align: right; white-space: nowrap; }
 .cuenta-tabla tr.total td { font-weight: 700; border-top: 1px solid var(--borde); }
 .simulador { margin-top: 6px; font-size: .76rem; line-height: 1.4; }
-.btn-simular { width: 100%; border: 1px solid var(--azul); color: var(--azul); background: #fff; border-radius: 6px;
+.btn-simular { width: 100%; border: 1px solid var(--azul); color: #fff; background: var(--azul); border-radius: 6px;
                padding: 5px; font: inherit; font-weight: 600; cursor: pointer; margin-bottom: 4px; }
 
 /* ---------- Mapa ampliado y rutas ---------- */
@@ -162,7 +169,14 @@ body.mapa-grande #mapa { position: fixed; top: 0; left: 0; width: 100vw; height:
 .ruta-etq { background: #fff; border: 2px solid #1f2328; border-radius: 8px; padding: 3px 7px;
             font-size: .75rem; line-height: 1.3; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
 .ruta-etq::before { display: none; }
-.ruta-titulo { font-weight: 700; font-size: .72rem; color: var(--suave); margin-bottom: 2px; }
+.ruta-titulo { font-weight: 700; font-size: 11.5px; color: #424a53; padding-bottom: 2px; }
+.leaflet-tooltip.ruta-etq { padding: 5px 9px; border-radius: 10px; font-size: 12px; color: #1f2328; }
+.ruta-fila { display: grid; grid-template-columns: 22px auto auto auto; align-items: center; column-gap: 6px; padding: 3px 0; white-space: nowrap; }
+.ruta-fila + .ruta-fila { border-top: 1px solid #d8dee4; }
+.ruta-ic { font-size: 19px; line-height: 1; text-align: center; }
+.ruta-fila b { font-size: 14px; font-weight: 600; }
+.ruta-fila small { font-size: 11px; color: #424a53; }
+.ruta-costo { text-align: right; }
 
 .filtro-estado { flex-basis: 100%; margin: 2px 0 0; font-size: .82rem; font-weight: 600; background: #f6f8fa; border-left: 3px solid #1f2328; padding: 4px 8px; }
 
@@ -175,7 +189,7 @@ body.mapa-grande .filtros-mapa { display: flex; }
 /* ---------- Resumen tipo tablero: tarjeta ganadora, podio y secciones plegables ---------- */
 .hero { background: #fff; border: 2px solid var(--azul); border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
 .hero[hidden] { display: none; }
-.hero-etq { font-size: .78rem; color: var(--suave); }
+.hero-etq { font-size: 1.05rem; font-weight: 700; color: var(--verde); }
 .hero-nombre { font-weight: 600; margin: 2px 0 4px; }
 .hero-precio b { font-size: 1.5rem; line-height: 1.2; }
 .hero-precio small { color: var(--suave); }
@@ -188,7 +202,7 @@ body.mapa-grande .filtros-mapa { display: flex; }
 .plegable > :last-child { margin-bottom: 10px; }
 .podio { list-style: none; padding: 0; margin-top: 0; }
 .podio li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--borde); cursor: pointer; font-size: .88rem; }
-.podio .medalla { font-size: 1.2rem; width: 26px; text-align: center; flex: none; }
+.podio .medalla { font-size: 2.1rem; width: 44px; text-align: center; flex: none; }
 .podio-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .podio-txt small, .podio-precio small { color: var(--suave); font-size: .74rem; }
 .podio-precio { display: flex; flex-direction: column; text-align: right; }
@@ -206,3 +220,24 @@ body.mapa-grande .filtros-mapa { display: flex; }
   padding: 11px 16px; border-radius: 999px; background: #0969da; color: #fff; font-weight: 600;
   text-decoration: none; box-shadow: 0 3px 12px rgba(0, 0, 0, .25); }
 .preguntale[hidden] { display: none; }
+.chat-panel { position: fixed; right: 14px; bottom: 14px; z-index: 1300; display: flex; flex-direction: column;
+  width: min(400px, calc(100vw - 28px)); height: min(640px, calc(100dvh - 28px));
+  background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 6px 28px rgba(0, 0, 0, .28); }
+.chat-panel[hidden], .chat-espera[hidden], .chat-espera a[hidden] { display: none; }
+.chat-barra { display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 6px 16px; background: #0969da; color: #fff; }
+.chat-marca { display: flex; align-items: center; gap: 8px; font-size: 17px; }
+.chat-marca .juan { width: 46px; height: 46px; border-radius: 50%; flex: none; }
+.juan-nombre { line-height: 1.2; }
+.juan-nombre small { display: block; font-size: 12px; font-weight: 400; }
+.chat-barra button { width: 40px; height: 40px; border: 0; background: none; color: #fff; font-size: 20px; cursor: pointer; }
+.chat-cuerpo { position: relative; flex: 1; }
+.chat-cuerpo iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.chat-espera { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 18px; align-items: center; justify-content: center;
+  background: #fff; color: #1f2328; font-size: 20px; text-align: center; padding: 24px; }
+.chat-espera a { font-size: 15px; color: #0969da; }
+.chat-carro { font-size: 64px; animation: chat-rebote 1s ease-in-out infinite; }
+@keyframes chat-rebote { 50% { transform: translateY(-10px); } }
+.chat-pista { width: 160px; height: 6px; border-radius: 99px; background: #eaeef2; overflow: hidden; }
+.chat-pista i { display: block; width: 40%; height: 100%; border-radius: 99px; background: #0969da; animation: chat-pista 1.4s ease-in-out infinite; }
+@keyframes chat-pista { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (max-width: 600px) { .chat-panel { inset: 0; width: auto; height: auto; border-radius: 0; } }

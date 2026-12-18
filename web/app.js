@@ -310,6 +310,9 @@ function colorDe(g, cod) {
 }
 
 const MEDALLAS = ["🥇", "🥈", "🥉"];
+// Veredicto en palabras y con la mano: se entiende sin leer números ni distinguir colores.
+const VEREDICTO = { verde: "👍 Conviene", ambar: "✋ Más o menos", rojo: "👎 No conviene" };
+const veredicto = (g) => (g.medalla === MEDALLAS[0] && g.color === "verde" ? "👍 Anda acá" : VEREDICTO[g.color] ?? "");
 const NOMBRE_GRUPO = { verde: "🟢 baratos", ambar: "🟡 de precio medio", rojo: "🔴 caros", gris: "⚪ de precio antiguo" };
 
 const ETIQUETA_CORTA = { verde: "Barato en tu zona", ambar: "Precio medio en tu zona", rojo: "Caro en tu zona" };
@@ -477,15 +480,15 @@ function pintarHero(g, filtro) {
     <div class="detalle hero-det"></div>
     <div class="fila hero-acc">
       <a class="llegar" target="_blank" rel="noopener"
-         href="https://www.google.com/maps/dir/?api=1&destination=${g.lat},${g.lon}">Cómo llegar ↗</a>
-      <button type="button" class="btn-simular btn-ruta">🗺️ Ver ruta y costo</button>
+         href="https://www.google.com/maps/dir/?api=1&destination=${g.lat},${g.lon}">Abrir Google Maps ↗</a>
+      <button type="button" class="btn-simular btn-ruta">🗺️ Ver ruta aquí</button>
     </div>`;
-  hero.querySelector(".hero-etq").textContent = filtro === "todos" ? "Te conviene más" : `Mejor entre los ${NOMBRE_GRUPO[filtro]}`;
+  hero.querySelector(".hero-etq").textContent = filtro === "todos" ? (g.color === "verde" ? "👍 Anda acá, este te conviene" : "Tu mejor opción por aquí") : `Mejor entre los ${NOMBRE_GRUPO[filtro]}`;
   hero.querySelector(".hero-nombre").textContent = g.nombre;
   hero.querySelector(".ahorro").textContent = clase === "positivo" ? `${ahorro} frente al más cercano` : ahorro;
   hero.querySelector(".hero-det").textContent =
     `≈ ${g.km.toFixed(1)} km · ~${Math.round(g.minIdaVuelta / 2)} min de ida · ${soles(g.precio)} en el surtidor · ${nombrePropio(g.distrito)}`;
-  conectarRuta(hero.querySelector(".btn-ruta"), g, "🗺️ Ver ruta y costo");
+  conectarRuta(hero.querySelector(".btn-ruta"), g, "🗺️ Ver ruta aquí");
 }
 
 /** Fila corta del podio: puesto, nombre, distancia/tiempo y precio final. */
@@ -510,7 +513,7 @@ function conectarRuta(boton, g, textoInicial) {
     e.stopPropagation();
     const b = e.currentTarget;
     b.disabled = true; b.textContent = "Calculando ruta…";
-    try { await verRuta(g); b.textContent = "🗺️ Ruta dibujada en el mapa"; }
+    try { await verRuta(g); b.textContent = "✅ Ruta en el mapa"; }
     catch { b.textContent = "No se pudo calcular ahora; intenta de nuevo"; }
     b.disabled = false;
     if (window.matchMedia("(max-width: 760px) and (min-height: 501px)").matches) $("mapa").scrollIntoView({ behavior: "smooth" });
@@ -533,10 +536,10 @@ function tarjeta(g) {
     <div class="fila" style="margin-top:6px">
       <span class="ahorro ${clase}">${ahorro}</span>
       <a class="llegar" target="_blank" rel="noopener"
-         href="https://www.google.com/maps/dir/?api=1&destination=${g.lat},${g.lon}">Cómo llegar ↗</a>
+         href="https://www.google.com/maps/dir/?api=1&destination=${g.lat},${g.lon}">Abrir Google Maps ↗</a>
     </div>
     <div style="margin-top:6px">
-      <button type="button" class="btn-simular btn-ruta">🗺️ Ver ruta y costo en el mapa</button>
+      <button type="button" class="btn-simular btn-ruta">🗺️ Ver ruta aquí</button>
     </div>`;
   li.querySelector(".txt-nombre").textContent = g.nombre;            // textContent: sin inyección de HTML
   li.querySelector(".txt-lugar").textContent = `${nombrePropio(g.distrito)} · ${g.direccion}`;
@@ -544,7 +547,7 @@ function tarjeta(g) {
     e.stopPropagation();
     const b = e.currentTarget;
     b.disabled = true; b.textContent = "Calculando ruta…";
-    try { await verRuta(g); b.textContent = "🗺️ Ruta dibujada en el mapa"; }
+    try { await verRuta(g); b.textContent = "✅ Ruta en el mapa"; }
     catch { b.textContent = "No se pudo calcular ahora; intenta de nuevo"; }
     b.disabled = false;
     if (window.matchMedia("(max-width: 760px) and (min-height: 501px)").matches) $("mapa").scrollIntoView({ behavior: "smooth" });
@@ -589,7 +592,7 @@ function botonSimular(g) {
   const caja = document.createElement("div");
   caja.className = "simulador";
   const b = Object.assign(document.createElement("button"), {
-    type: "button", className: "btn-simular", textContent: "🗺️ Ver ruta y costo hasta este grifo",
+    type: "button", className: "btn-simular", textContent: "🗺️ Ver ruta aquí",
   });
   const out = document.createElement("div");
   b.addEventListener("click", async () => {
@@ -652,8 +655,9 @@ function trazarRuta(ruta, g, color, capa = estado.rutas) {
 function filaRuta(ruta, g, icono) {
   const km = ruta.distance / 1000;
   const c = costear(g.precio, km);
-  return `${icono} <b>~${Math.round(c.minIdaVuelta / 2)} min</b> · ${km.toFixed(1)} km · ` +
-         `<span class="det">llegar y volver: </span><b>${soles(c.total - c.surtidor)}</b>`;
+  return `<div class="ruta-fila"><span class="ruta-ic">${icono}</span>` +
+         `<b>${Math.round(c.minIdaVuelta / 2)} min</b><small>${km.toFixed(1)} km</small>` +
+         `<b class="ruta-costo">${soles(c.total - c.surtidor)}</b></div>`;
 }
 
 function etiquetar(coords, html, capa = estado.rutas) {
@@ -676,7 +680,7 @@ async function verRuta(g) {
     comparacion = `<br>${dif > 0 ? `🔺 Pagas <b>${soles(dif)} más</b>` : `🔻 Ahorras <b>${soles(dif)}</b>`} en total que en el 🥇`;
   }
   etiquetar(coords, `${SEMAFORO[g.color] ?? "⚪"} <b>${g.puesto ? `Puesto ${g.puesto}` : "Ruta elegida"}</b><br>` +
-    filaRuta(ruta, g, "🧭") + `<br>precio final: <b>${soles(c.precioFinal)} por ${unidadActual().sing}</b>` +
+    filaRuta(ruta, g, "🧭") + `precio final: <b>${soles(c.precioFinal)} por ${unidadActual().sing}</b>` +
     comparacion, estado.rutaElegida);
   estado.mapa.fitBounds([estado.ubicacion, [g.lat, g.lon]], { padding: [60, 60], maxZoom: 16 });
   return ruta;
@@ -709,7 +713,7 @@ function puntoParaEtiqueta(coords) {
   // ≥ 1 significa que no se toca con nada.
   const holgura = (p) => {
     let peor = Infinity;
-    for (const o of etiquetas) peor = Math.min(peor, Math.max(Math.abs(o.x - p.x) / 235, Math.abs(o.y - p.y) / 40));
+    for (const o of etiquetas) peor = Math.min(peor, Math.max(Math.abs(o.x - p.x) / 260, Math.abs(o.y - p.y) / 90));
     for (const o of precios) peor = Math.min(peor, Math.max(Math.abs(o.x - p.x) / 120, Math.abs(o.y - p.y) / 30));
     // Que la etiqueta no se salga del mapa.
     if (p.x < 115 || p.x > tam.x - 115 || p.y < 24 || p.y > tam.y - 24) peor = Math.min(peor, 0.5);
@@ -746,10 +750,13 @@ async function dibujarRutas(grifos) {
     const grupo = grupos.find((gr) => solapamiento(gr[0].coords, it.coords) >= 0.7);
     if (grupo) grupo.push(it); else grupos.push([it]);
   }
+  // En mapas angostos (celular, tablet) dos cuadros se montan: va uno solo con todos.
+  const unir = grupos.length > 1 && estado.mapa.getSize().x < 700;
+  if (unir) grupos.splice(0, grupos.length, items);
   for (const gr of grupos) {
     const filas = gr.map((it) => filaRuta(it.ruta, it.g, it.icono));
-    const titulo = gr.length > 1 ? `<div class="ruta-titulo">Mismo camino para ${gr.length} grifos:</div>` : "";
-    etiquetar(gr[0].coords, titulo + filas.join("<br>"));
+    const titulo = gr.length > 1 ? `<div class="ruta-titulo">${unir ? "Cuánto te cuesta ir:" : `Mismo camino para ${gr.length} grifos:`}</div>` : "";
+    etiquetar(gr[0].coords, titulo + filas.join(""));
   }
 }
 
@@ -805,10 +812,10 @@ function marcarPrecio(g) {
   const icono = L.divIcon({
     className: "",
     html: g.medalla
-      ? `<div class="pin top ${g.color}">${g.medalla} ${g.precioFinal.toFixed(2)}</div>`
-      : `<div class="pin ${g.color}${g.esReferencia ? " cercano" : ""}"><b class="num">${g.puesto}</b>${g.precioFinal.toFixed(2)}</div>`,
-    iconSize: g.medalla ? [76, 26] : [66, 20],
-    iconAnchor: g.medalla ? [38, 13] : [33, 10], popupAnchor: [0, -10],
+      ? `<div class="pin top ${g.color}${g.medalla === MEDALLAS[0] ? "" : " menor"}"><span class="pin-med">${g.medalla}</span><span class="pin-txt">${g.medalla === MEDALLAS[0] ? `<small>${veredicto(g)}</small>` : `${veredicto(g).split(" ")[0]} `}${g.precioFinal.toFixed(2)}</span></div>`
+      : `<div class="pin ${g.color}${g.esReferencia ? " cercano" : ""}"><b class="num">${g.color === "rojo" ? "👎" : g.puesto}</b>${g.precioFinal.toFixed(2)}</div>`,
+    iconSize: !g.medalla ? [66, 20] : g.medalla === MEDALLAS[0] ? [126, 42] : [100, 31],
+    iconAnchor: !g.medalla ? [33, 10] : g.medalla === MEDALLAS[0] ? [63, 21] : [50, 15], popupAnchor: [0, -10],
   });
   const m = L.marker([g.lat, g.lon], {
     icon: icono, riseOnHover: true, title: `${g.puesto}. ${g.nombre}`,
@@ -838,7 +845,7 @@ function globo(g) {
   act.className = "globo-act";
   act.textContent = `🗓️ Última actualización de este grifo: ${fechaCorta(ultima)}`;
   const ir = Object.assign(document.createElement("a"), {
-    className: "llegar globo-ir", target: "_blank", rel: "noopener", textContent: "🧭 Cómo llegar ↗",
+    className: "llegar globo-ir", target: "_blank", rel: "noopener", textContent: "Abrir Google Maps ↗",
     href: `https://www.google.com/maps/dir/?api=1&destination=${g.lat},${g.lon}`,
   });
   div.append(titulo, sub, act, ir);
@@ -900,7 +907,7 @@ function globo(g) {
   const dir = document.createElement("small");
   dir.textContent = g.direccion;
   const a = Object.assign(document.createElement("a"), {
-    className: "llegar", target: "_blank", rel: "noopener", textContent: "Cómo llegar ↗",
+    className: "llegar", target: "_blank", rel: "noopener", textContent: "Abrir Google Maps ↗",
     href: `https://www.google.com/maps/dir/?api=1&destination=${g.lat},${g.lon}`,
   });
   pie.append(dir);

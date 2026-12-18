@@ -2,7 +2,7 @@
 <html lang="es">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Radar de combustible · Agente</title>
+<title>Juan Mecánico · Radar de combustible</title>
 <style>
   :root { --texto:#1f2328; --suave:#59636e; --borde:#d0d7de; --fondo:#f6f8fa; --azul:#0969da; --rojo:#cf222e; }
   * { box-sizing: border-box; }
@@ -19,6 +19,52 @@
   .agente { background:#fff; border:1px solid var(--borde); }
   .error { color:var(--rojo); }
   .espera { color:var(--suave); }
+  .t-empate { display:inline-block; background:#fff8c5; color:#633c01; border-radius:8px; padding:4px 10px; font-size:.82rem; font-weight:600; }
+  .t-fila { display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--borde); text-align:left; }
+  .t-fila > div { flex:1; min-width:0; line-height:1.3; }
+  .t-fila b { display:block; font-size:.9rem; }
+  .t-fila span { display:block; font-size:.76rem; color:var(--suave); }
+  .t-fila .t-ir { margin:0; padding:7px 11px; font-size:.8rem; }
+  .t-cerca { width:100%; margin-top:12px; min-height:46px; background:#fff; color:var(--azul); border:1.5px solid var(--azul); border-radius:10px; font:inherit; font-weight:600; cursor:pointer; }
+  .opciones { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .opciones-grupo { font-size:.78rem; color:var(--suave); margin:12px 0 6px; }
+  .opciones button { min-height:48px; padding:8px; background:#fff; color:var(--texto); border:1px solid #afb8c1;
+    border-radius:12px; font:inherit; font-size:.95rem; font-weight:600; cursor:pointer; }
+  .opciones button:hover { border-color:var(--azul); color:var(--azul); }
+  .msj.con-tarjeta { background:none; border:0; padding:0; width:100%; max-width:380px; white-space:normal; }
+  .t-frase { margin-bottom:8px; }
+  .t-ganador { background:#fff; border:2px solid var(--azul); border-radius:14px; padding:14px; text-align:center; }
+  .t-titulo { font-size:.8rem; color:var(--suave); }
+  .t-precio { font-size:2.5rem; font-weight:650; line-height:1.2; }
+  .t-unidad { font-size:.75rem; color:var(--suave); margin-bottom:4px; }
+  .t-nombre { font-weight:600; }
+  .t-donde { font-size:.82rem; color:var(--suave); }
+  .t-ir { display:inline-block; margin-top:10px; background:var(--azul); color:#fff; text-decoration:none; border-radius:10px; padding:9px 20px; font-weight:600; }
+  .t-otros { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  .t-otro { background:#fff; border:1px solid var(--borde); border-radius:12px; padding:10px 6px; text-align:center; color:inherit; text-decoration:none; font-size:.78rem; line-height:1.35; }
+  .t-otro:hover { border-color:var(--azul); }
+  .t-otro .med { font-size:1.5rem; }
+  .t-otro b { display:block; font-size:1.05rem; }
+  .t-otro span { display:block; color:var(--suave); }
+  .t-hora { margin-top:8px; font-size:.72rem; color:var(--suave); }
+  .t-caja { background:#fff; border:2px solid var(--azul); border-radius:14px; padding:14px; }
+  .t-caja .t-titulo { text-align:center; margin-bottom:4px; }
+  .t-medida { margin-top:14px; }
+  .t-medida > div:first-child { display:flex; justify-content:space-between; align-items:baseline; font-size:.85rem; }
+  .t-medida strong { font-size:1.55rem; font-weight:650; }
+  .t-riel { position:relative; height:10px; border-radius:6px; background:#eaeef2; margin:6px 0 4px; }
+  .t-riel i { position:absolute; left:0; top:0; bottom:0; border-radius:6px; background:#b6d4f5; }
+  .t-riel b { position:absolute; top:-4px; width:18px; height:18px; margin-left:-9px; border-radius:50%; background:var(--azul); }
+  .t-extremos { display:flex; justify-content:space-between; font-size:.7rem; color:var(--suave); }
+  .t-tipico { border-top:1px solid var(--borde); margin-top:14px; padding-top:12px; }
+  .t-barra { height:14px; border-radius:7px; background:#9aa7b4; }
+  .t-barra.gana { background:#1a7f37; }
+  .t-grupo { margin-top:12px; }
+  .t-grupo > div:first-child { display:flex; justify-content:space-between; font-size:.9rem; }
+  .puntos i { display:inline-block; width:5px; height:5px; margin-left:4px; border-radius:50%; background:currentColor; animation:punto 1s infinite; }
+  .puntos i:nth-child(2) { animation-delay:.15s; }
+  .puntos i:nth-child(3) { animation-delay:.3s; }
+  @keyframes punto { 30% { transform:translateY(-5px); } }
   details { margin-top:8px; font-size:.78rem; color:var(--suave); white-space:normal; }
   summary { cursor:pointer; }
   details div { margin-top:4px; }
@@ -32,45 +78,65 @@
   input { flex:1; min-width:0; font:inherit; padding:10px 12px; border:1px solid var(--borde); border-radius:10px; }
   #enviar { font:inherit; font-weight:600; color:#fff; background:var(--azul); border:0; border-radius:10px; padding:0 16px; cursor:pointer; }
   #enviar:disabled, #ejemplos button:disabled { opacity:.45; cursor:default; }
+  .marca { display: flex; align-items: center; gap: 10px; }
+  .marca .juan { width: 46px; height: 46px; }
+  .saludo { display:flex; gap:8px; align-items:flex-end; }
+  .saludo .juan { width:36px; height:36px; flex:none; margin-bottom:12px; }
+  .saludo .msj { border-bottom-left-radius:4px; }
+  .marca h1 { margin: 0; }
+  html.dentro header { display: none; }
 </style>
-<header>
-  <h1>Radar de combustible · Agente</h1>
-  <p>Precios de Osinergmin, Lima y Callao. Pregunta como hablas: «GLP más barato de todo Lima».</p>
-</header>
+<header class="marca"><svg class="juan" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="100" fill="#ffd966"/><path d="M22 200Q24 148 92 146Q160 148 162 200Z" fill="#1f3f73"/><path d="M68 148L92 180L116 148Z" fill="#9aa3ad"/><rect x="108" y="172" width="42" height="18" rx="4" fill="#fff"/><text x="129" y="186" text-anchor="middle" font-size="13" font-weight="500" fill="#d91023" font-family="sans-serif">JUAN</text><path d="M76 122H108V150Q92 164 76 150Z" fill="#a9704a"/><ellipse cx="42" cy="90" rx="11" ry="15" fill="#c68a5e"/><ellipse cx="142" cy="90" rx="11" ry="15" fill="#c68a5e"/><path d="M44 66Q44 22 92 22Q140 22 140 66V94Q138 140 92 144Q46 140 44 94Z" fill="#c68a5e"/><path d="M41 84Q28 22 72 14Q86 2 108 10Q156 12 143 84Q138 62 134 54Q112 62 92 50Q70 62 50 54Q46 62 41 84Z" fill="#141414"/><path d="M58 72Q69 65 80 72M104 72Q115 65 126 72" fill="none" stroke="#141414" stroke-width="5" stroke-linecap="round"/><ellipse cx="69" cy="87" rx="7" ry="8" fill="#2b1a12"/><ellipse cx="115" cy="87" rx="7" ry="8" fill="#2b1a12"/><circle cx="71.5" cy="84" r="2.5" fill="#fff"/><circle cx="117.5" cy="84" r="2.5" fill="#fff"/><path d="M92 90Q82 108 92 110Q102 110 100 106" fill="none" stroke="#8f5a38" stroke-width="3.5" stroke-linecap="round"/><path d="M64 116Q92 148 120 116Q92 124 64 116Z" fill="#fff" stroke="#6e3525" stroke-width="3" stroke-linejoin="round"/><path d="M49 104Q58 98 66 105Q61 114 52 112Z" fill="#3d3d3d"/><path d="M118 42Q126 38 131 46Q124 50 118 42Z" fill="#3d3d3d"/><g transform="rotate(18 168 120)"><rect x="158" y="72" width="20" height="120" rx="9" fill="#b9c2cc" stroke="#343a42" stroke-width="4"/><path d="M156 82Q132 70 134 44Q136 24 152 18V46H184V18Q200 24 202 44Q204 70 180 82Z" fill="#b9c2cc" stroke="#343a42" stroke-width="4" stroke-linejoin="round"/><ellipse cx="168" cy="146" rx="24" ry="21" fill="#c68a5e" stroke="#8f5a38" stroke-width="3"/><path d="M152 138H182M150 148H184M153 158H181" stroke="#8f5a38" stroke-width="3" stroke-linecap="round"/></g></svg><h1>Juan "Mecánico"</h1></header>
 <main>
   <div class="columna" id="chat">
+    <div class="saludo"><svg class="juan" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="100" fill="#ffd966"/><path d="M22 200Q24 148 92 146Q160 148 162 200Z" fill="#1f3f73"/><path d="M68 148L92 180L116 148Z" fill="#9aa3ad"/><rect x="108" y="172" width="42" height="18" rx="4" fill="#fff"/><text x="129" y="186" text-anchor="middle" font-size="13" font-weight="500" fill="#d91023" font-family="sans-serif">JUAN</text><path d="M76 122H108V150Q92 164 76 150Z" fill="#a9704a"/><ellipse cx="42" cy="90" rx="11" ry="15" fill="#c68a5e"/><ellipse cx="142" cy="90" rx="11" ry="15" fill="#c68a5e"/><path d="M44 66Q44 22 92 22Q140 22 140 66V94Q138 140 92 144Q46 140 44 94Z" fill="#c68a5e"/><path d="M41 84Q28 22 72 14Q86 2 108 10Q156 12 143 84Q138 62 134 54Q112 62 92 50Q70 62 50 54Q46 62 41 84Z" fill="#141414"/><path d="M58 72Q69 65 80 72M104 72Q115 65 126 72" fill="none" stroke="#141414" stroke-width="5" stroke-linecap="round"/><ellipse cx="69" cy="87" rx="7" ry="8" fill="#2b1a12"/><ellipse cx="115" cy="87" rx="7" ry="8" fill="#2b1a12"/><circle cx="71.5" cy="84" r="2.5" fill="#fff"/><circle cx="117.5" cy="84" r="2.5" fill="#fff"/><path d="M92 90Q82 108 92 110Q102 110 100 106" fill="none" stroke="#8f5a38" stroke-width="3.5" stroke-linecap="round"/><path d="M64 116Q92 148 120 116Q92 124 64 116Z" fill="#fff" stroke="#6e3525" stroke-width="3" stroke-linejoin="round"/><path d="M49 104Q58 98 66 105Q61 114 52 112Z" fill="#3d3d3d"/><path d="M118 42Q126 38 131 46Q124 50 118 42Z" fill="#3d3d3d"/><g transform="rotate(18 168 120)"><rect x="158" y="72" width="20" height="120" rx="9" fill="#b9c2cc" stroke="#343a42" stroke-width="4"/><path d="M156 82Q132 70 134 44Q136 24 152 18V46H184V18Q200 24 202 44Q204 70 180 82Z" fill="#b9c2cc" stroke="#343a42" stroke-width="4" stroke-linejoin="round"/><ellipse cx="168" cy="146" rx="24" ry="21" fill="#c68a5e" stroke="#8f5a38" stroke-width="3"/><path d="M152 138H182M150 148H184M153 158H181" stroke="#8f5a38" stroke-width="3" stroke-linecap="round"/></g></svg><div class="msj agente">¡Habla, causa! Soy Juan. ¿Qué le echas a tu nave y por dónde andas?</div></div>
     <div id="ejemplos"></div>
   </div>
 </main>
 <form>
   <div>
-    <input id="pregunta" maxlength="300" placeholder="Escribe tu pregunta" autocomplete="off" aria-label="Tu pregunta">
+    <input id="pregunta" maxlength="300" placeholder="Escríbele a Juan" autocomplete="off" aria-label="Tu pregunta">
     <button id="enviar">Preguntar</button>
   </div>
   <p class="nota">Lo que escribes se envía a Google Gemini para responderte, y el lugar que menciones, a OpenStreetMap. No pongas datos personales.</p>
 </form>
 <script>
-  // Preguntas de ejemplo como las haría la gente. En cada visita se muestran 4 al azar.
+  // Si estamos dentro de la web del Radar, avisamos que ya cargamos (así quita la pantalla de espera).
+  if (window.parent !== window) document.documentElement.classList.add("dentro");
+  if (window.parent !== window) window.parent.postMessage("radar-agente-listo", "*");
+  // Juan no saluda siempre igual.
+  const SALUDOS = ["¡Habla, cumpa! Soy Juan. ¿Qué le echas a tu nave y por dónde andas?",
+                   "¿Qué fue, chocherita? Soy Juan. Dime qué le echas a tu nave y te paso el dato.",
+                   "¡Habla, compita! Soy Juan. ¿Por dónde andas? Te busco dónde echar más barato.",
+                   "¡Al toque, causita! Soy Juan. ¿Gasolina, GLP o GNV? Dime y te ubico un grifo."];
+  document.querySelector(".saludo .msj").textContent = SALUDOS[Math.floor(Math.random() * SALUDOS.length)];
+  // La frase criolla la pone la página y no el modelo: así nunca se come los precios.
+  const FRASES = ["Al toque, cumpa 👇", "Mira, chocherita 👇", "De una, compita 👇", "Ahí te va, causita 👇",
+                  "Te tengo el dato, chochera 👇", "Habla, cumpa, mira esto 👇", "Terrible dato, compita 👇"];
+  const FRASES_ELLA = ["Al toque, amiga 👇", "Mira, chochera 👇", "De una, amiga 👇", "Ahí te va, causita 👇"];
+  let esElla = false, ultimaFrase = "";
+  function frase(texto) {
+    // Solo si la persona lo deja claro; si no, tratos que sirven para ambos.
+    if (/(estoy|ando) (cansada|apurada|perdida|sola|misia)|soy (mujer|señora|una? chica|taxista mujer)/i.test(texto)) esElla = true;
+    const lista = (esElla ? FRASES_ELLA : FRASES).filter(f => f !== ultimaFrase);
+    return ultimaFrase = lista[Math.floor(Math.random() * lista.length)];
+  }
+  // Tres ejemplos fijos, de menos a más: una fácil, una media y una que mezcla varias cosas.
   const EJEMPLOS = [
-    "🚕 Taxeo por Los Olivos con GLP, pero ando en Surco por la Cruceta… ¿lleno por acá o mejor me voy hasta Los Olivos?",
-    "🛣️ Me voy de Surco a Lurín y en el camino hay peaje. Uso gasolina premium y mi carro hace 38 km por galón, ¿lleno allá o antes?",
-    "🚐 Soy colectivero a GLP, son las 7 pm con un tráfico del demonio por Ate y llevo 4 personas. ¿Dónde le meto 8 galones?",
-    "👴 Tengo un Yaris del 2009 a GNV y llevo 4 pasajeros de San Borja al Callao. ¿Lleno antes de salir o llegando?",
-    "💔 Vivo en Comas y mi flaca en Chorrillos. Echo gasohol regular, ¿lleno antes de ir a verla o llegando?",
-    "😤 Mi pata jura que el GNV en San Juan de Lurigancho está más barato que en La Victoria. ¿Es verdad o me está floreando?",
-    "👵 Llevo a mi vieja al doctor a Jesús María, hay un tráfico horrible y voy con gasohol premium. ¿Echo ahí o en San Miguel cuando regrese?",
-    "🧐 Juraría que antes pagaba más por el GLP en GRIFOS GES de La Victoria. ¿Bajó o me estoy volviendo loco?",
+    "⛽ ¿Dónde está el GLP más barato de Lima?",
+    "📍 Estoy en Surco, ¿dónde echo GNV?",
+    "🚕 Taxeo con GLP, estoy en Surco y me voy a Los Olivos con tráfico. ¿Lleno acá o allá?",
   ];
 
 
-  for (const texto of EJEMPLOS.sort(() => Math.random() - 0.5).slice(0, 4)) {
+  for (const texto of EJEMPLOS) {
     const b = document.createElement("button");
     b.type = "button"; b.textContent = texto;
     document.getElementById("ejemplos").append(b);
   }
   const chat = document.getElementById("chat"), campo = document.getElementById("pregunta");
   const botones = [...document.querySelectorAll("button")], main = document.querySelector("main");
-  const NOMBRES = { mas_baratos_lima: "búsqueda en todo Lima", buscar_grifos: "búsqueda de grifos", comparar_viaje: "cálculo del viaje", historial_precio: "historial de precios", estado_datos: "estado de los datos" };
+  const NOMBRES = { mas_baratos_lima: "búsqueda en todo Lima", mas_caros: "búsqueda de los más caros", zonas_por_precio: "comparación de zonas", buscar_grifos: "búsqueda de grifos", comparar_viaje: "cálculo del viaje", estadisticas: "cálculo de promedios", comparar_grupos: "comparación", historial_precio: "historial de precios", estado_datos: "estado de los datos" };
   let ocupado = false;
 
   function mensaje(clase, texto) {
@@ -86,6 +152,171 @@
     return d;
   }
 
+  // La espera cambia con los segundos, para que se note que no se colgó.
+  const PASOS = [[0, "⛽ Dame un toque, veo los grifos"], [5, "🔎 Revisando precios"], [11, "🧮 Sacando cuentas"],
+                 [18, "🚗 Viendo distancias y ruta"], [26, "📝 Armando tu lista"], [35, "😅 Está lento hoy, pero sigo acá"]];
+  function esperando() {
+    const d = mensaje("agente espera", ""), t = document.createElement("span"), p = document.createElement("span");
+    p.className = "puntos"; p.append(...[1, 2, 3].map(() => document.createElement("i")));
+    d.append(t, p);
+    const t0 = Date.now();
+    const tic = () => t.textContent = PASOS.findLast(x => x[0] <= (Date.now() - t0) / 1000)[1];
+    tic();
+    const reloj = setInterval(() => d.isConnected ? tic() : clearInterval(reloj), 500);
+    main.scrollTop = main.scrollHeight;
+    return d;
+  }
+
+  function nodo(etiqueta, clase, texto) {
+    const e = document.createElement(etiqueta);
+    e.className = clase;
+    if (texto) e.textContent = texto;    // nombres de grifos: siempre como texto, nunca como HTML
+    return e;
+  }
+  // Empate: nadie se lleva la medalla. El desempate es la distancia, y la ubicación no sale del navegador.
+  function empate(t, caja) {
+    let grifos = t.empate.map(x => ({ ...x }));
+    caja.append(nodo("div", "t-empate", `🤝 Empate: ${grifos.length} grifos cobran lo mismo`));
+    const lista = nodo("div", ""), boton = nodo("button", "t-cerca", "📍 ¿Cuál me queda más cerca?");
+    function pintar() {
+      lista.replaceChildren(...grifos.slice(0, 3).map(x => {
+        const f = nodo("div", "t-fila"), txt = nodo("div", "");
+        txt.append(nodo("b", "", `${x.nombre} · ${x.distrito}`), nodo("span", "", x.direccion));
+        if (x.km != null) txt.append(nodo("span", "", `📍 a ${x.km.toFixed(1)} km en línea recta`));
+        f.append(txt, Object.assign(nodo("a", "t-ir", "Llévame"), { href: x.mapa, target: "_blank", rel: "noopener" }));
+        return f;
+      }));
+      if (grifos.length > 3) lista.append(nodo("div", "t-hora", `y ${grifos.length - 3} más al mismo precio`));
+    }
+    boton.type = "button";
+    boton.addEventListener("click", () => {
+      boton.textContent = "Buscándote…";
+      const fallo = () => { boton.textContent = "No pude ver tu ubicación. Elige el que te quede mejor 👆"; };
+      if (!navigator.geolocation) return fallo();
+      navigator.geolocation.getCurrentPosition(p => {
+        const rad = g => g * Math.PI / 180, la = p.coords.latitude, lo = p.coords.longitude;
+        for (const x of grifos) {
+          const a = Math.sin(rad(x.lat - la) / 2) ** 2 + Math.cos(rad(la)) * Math.cos(rad(x.lat)) * Math.sin(rad(x.lon - lo) / 2) ** 2;
+          x.km = 12742 * Math.asin(Math.sqrt(a));
+        }
+        grifos.sort((a, b) => a.km - b.km);
+        pintar();
+        boton.textContent = "✅ El primero es el que tienes más cerca";
+      }, fallo, { timeout: 10000 });
+    });
+    pintar();
+    caja.append(lista, boton);
+  }
+
+  // Promedios: una barra por combustible con el punto donde cae el promedio entre el más barato y el más caro.
+  function estadistica(t, saludo) {
+    const d = mensaje("agente con-tarjeta", ""), caja = nodo("div", "t-caja");
+    caja.append(nodo("div", "t-titulo", t.titulo));
+    for (const f of t.filas) {
+      const m = nodo("div", "t-medida"), cab = nodo("div", ""), riel = nodo("div", "t-riel"), punto = nodo("b", "");
+      cab.append(nodo("span", "", "⛽ " + f.combustible), nodo("strong", "", "S/ " + f.promedio));
+      punto.style.left = f.pos + "%";
+      const barra = nodo("i", ""); barra.style.width = f.pos + "%";
+      riel.append(barra, punto);
+      const ext = nodo("div", "t-extremos");
+      ext.append(nodo("span", "", "barato " + f.minimo.toFixed(2)), nodo("span", "", f.unidad + " · " + f.grifos + " grifos"), nodo("span", "", "caro " + f.maximo.toFixed(2)));
+      m.append(cab, riel, ext); caja.append(m);
+    }
+    if (t.tipico) {
+      const z = nodo("div", "t-tipico"), x = t.tipico;
+      z.append(nodo("div", "t-titulo", "🎯 El que cobra como el promedio"), nodo("div", "t-nombre", x.nombre + " · " + x.distrito),
+               nodo("div", "t-donde", x.direccion), nodo("div", "t-donde", x.precios.map(p => `${p.combustible} ${p.precio}`).join(" · ")),
+               Object.assign(nodo("a", "t-ir", "Llévame"), { href: x.mapa, target: "_blank", rel: "noopener" }));
+      caja.append(z);
+    }
+    d.append(nodo("div", "t-frase", saludo), caja);
+    if (t.aviso) d.append(nodo("div", "t-hora", "⚠️ " + t.aviso));
+    if (t.actualizado) d.append(nodo("div", "t-hora", "🕒 " + t.actualizado));
+    main.scrollTop = main.scrollHeight;
+    return d;
+  }
+
+  // Cara a cara: barras por distrito o marca; la más barata en verde, con su grifo más barato.
+  function comparacion(t, saludo) {
+    const d = mensaje("agente con-tarjeta", ""), caja = nodo("div", "t-caja");
+    const menor = t.grupos[0].valor, mayor = t.grupos.at(-1).valor;
+    caja.append(nodo("div", "t-titulo", t.titulo));
+    t.grupos.forEach((g, i) => {
+      const bloque = nodo("div", "t-grupo"), cab = nodo("div", ""), barra = nodo("div", "t-barra" + (i === 0 ? " gana" : ""));
+      barra.style.width = (mayor > menor ? 45 + 55 * (g.valor - menor) / (mayor - menor) : 100) + "%";
+      cab.append(nodo("span", "", (i === 0 ? "👍 " : "") + g.nombre), nodo("strong", "", "S/ " + g.promedio));
+      bloque.append(cab, barra, nodo("div", "t-donde", `${t.unidad} · ${g.grifos} grifos · desde S/ ${g.minimo}`));
+      caja.append(bloque);
+    });
+    const g = t.grupos[0];
+    caja.append(nodo("div", "t-tipico", ""));
+    const z = caja.lastChild;
+    z.append(nodo("div", "t-titulo", `El más barato de ${g.nombre}`), nodo("div", "t-nombre", g.barato.nombre + " · " + g.barato.distrito),
+             nodo("div", "t-donde", g.barato.direccion), Object.assign(nodo("a", "t-ir", "Llévame"), { href: g.barato.mapa, target: "_blank", rel: "noopener" }));
+    d.append(nodo("div", "t-frase", saludo), caja);
+    if (t.aviso) d.append(nodo("div", "t-hora", "⚠️ " + t.aviso));
+    if (t.actualizado) d.append(nodo("div", "t-hora", "🕒 " + t.actualizado));
+    main.scrollTop = main.scrollHeight;
+    return d;
+  }
+
+  function tarjeta(t, saludo, respuesta) {
+    if (t.tipo === "estadistica") return estadistica(t, saludo);
+    if (t.tipo === "comparar") return comparacion(t, saludo);
+    const d = mensaje("agente con-tarjeta", ""), [g, ...otros] = t.grifos;
+    const unidad = /gnv|natural/i.test(t.combustible || "") ? "por m³" : "por galón";
+    const enlace = (clase, x, texto) => Object.assign(nodo("a", clase, texto), { href: x.mapa, target: "_blank", rel: "noopener" });
+    const caja = nodo("div", "t-ganador");
+    caja.append(nodo("div", "t-titulo", t.titulo), nodo("div", "t-precio", "S/ " + g.precio),
+                nodo("div", "t-unidad", unidad + " · " + t.combustible));
+    if (g.antiguo) caja.append(nodo("div", "t-donde", "⚠️ Precio antiguo, puede haber cambiado"));
+    const hayEmpate = t.empate && t.empate.length > 1;
+    if (hayEmpate) empate(t, caja);
+    else caja.append(nodo("div", "t-nombre", "🥇 " + g.nombre), nodo("div", "t-donde", "📍 " + g.distrito), enlace("t-ir", g, "Llévame"));
+    d.append(nodo("div", "t-frase", saludo), caja);
+    if (otros.length && !hayEmpate) {
+      const fila = nodo("div", "t-otros");
+      otros.forEach((x, i) => {
+        const a = enlace("t-otro", x);
+        a.append(nodo("div", "med", ["🥈", "🥉"][i]), nodo("b", "", "S/ " + x.precio), x.nombre, nodo("span", "", x.distrito));
+        fila.append(a);
+      });
+      d.append(fila);
+    }
+    const ojo = respuesta.split("\n").filter(l => l.startsWith("⚠️")).join("\n");
+    if (ojo) d.append(nodo("div", "t-hora", ojo));
+    if (t.actualizado) d.append(nodo("div", "t-hora", "🕒 " + t.actualizado));
+    main.scrollTop = main.scrollHeight;
+    return d;
+  }
+
+  // Si Juan pregunta qué combustible usas, se marca con un toque en vez de escribirlo.
+  // [título del grupo, [[lo que dice el botón, lo que se le manda a Juan]]]
+  const COMBUSTIBLES = [["⛽ Gasolina", [["Regular", "Gasolina regular"], ["Premium", "Gasolina premium"]]],
+                        ["🌽 Gasohol", [["Regular", "Gasohol regular"], ["Premium", "Gasohol premium"]]],
+                        ["🚕 Otros", [["GLP", "GLP"], ["GNV", "GNV"], ["Diésel B5", "Diésel B5"]]]];
+  function pideCombustible(respuesta) {
+    if (!respuesta.includes("?") || respuesta.includes("🕒")) return false;
+    const nombrados = [/gasolina|gasohol/i, /GLP/i, /GNV/i, /di[eé]sel/i].filter(x => x.test(respuesta)).length;
+    return /qué combustible|gasohol regular|regular o premium/i.test(respuesta) || nombrados >= 2;
+  }
+  function opciones(texto, saludo) {
+    const soloGasolina = /gasolina|gasohol/i.test(texto);
+    const d = mensaje("agente", saludo + "\n" + (soloGasolina ? "¿Cuál de estas le echas a tu nave?" : "¿Qué le echas a tu nave?"));
+    for (const [titulo, botonesGrupo] of COMBUSTIBLES.slice(0, soloGasolina ? 2 : 3)) {
+      const caja = nodo("div", "opciones");
+      for (const [etiqueta, envio] of botonesGrupo) {
+        const b = nodo("button", "", etiqueta);
+        b.type = "button";
+        b.addEventListener("click", () => preguntar(envio));
+        caja.append(b);
+      }
+      d.append(nodo("div", "opciones-grupo", titulo), caja);
+    }
+    main.scrollTop = main.scrollHeight;
+    return d;
+  }
+
   const anteriores = [];
   async function preguntar(texto) {
     texto = texto.trim();
@@ -93,7 +324,7 @@
     ocupado = true; botones.forEach(b => b.disabled = true);
     campo.value = "";
     mensaje("yo", texto);
-    const espera = mensaje("agente espera", "Consultando los precios…");
+    const espera = esperando();
     try {
       const res = await fetch("/preguntar", { method: "POST", headers: { "Content-Type": "application/json" },
                                               body: JSON.stringify({ pregunta: texto, anteriores: anteriores.slice(-3) }) });
@@ -102,7 +333,8 @@
       if (!res.ok) { mensaje("agente error", r.error); campo.value = texto; }
       else {
         anteriores.push(texto);
-        const d = mensaje("agente", r.respuesta);
+        const d = r.tarjeta ? tarjeta(r.tarjeta, frase(texto), r.respuesta)
+                : pideCombustible(r.respuesta) ? opciones(texto, frase(texto)) : mensaje("agente", frase(texto) + "\n" + r.respuesta);
         const det = document.createElement("details"), s = document.createElement("summary"), info = document.createElement("div");
         s.textContent = "Cómo lo obtuve";
         const usadas = r.herramientas.length ? r.herramientas.map(h => NOMBRES[h] || h).join(" → ") : "ninguna";
