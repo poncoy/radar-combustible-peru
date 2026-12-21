@@ -5,7 +5,7 @@ Formato corto de ADR: contexto → decisión → consecuencia. Fecha entre paré
 ## D1. PostgreSQL (Neon) en vez de un data warehouse (2026-12-10)
 - **Contexto:** ~20 mil filas por archivo, presupuesto US$0.
 - **Decisión:** Neon PostgreSQL, plan gratuito.
-- **Consecuencia:** SQL con funciones de ventana basta para el análisis. La Entrega 2 lleva el mismo modelo a Databricks.
+- **Consecuencia:** SQL con funciones de ventana basta para el análisis.
 
 ## D2. Bronze en JSONB + archivo original (2026-12-10)
 - **Contexto:** Osinergmin puede cambiar columnas sin aviso. Un Excel en filas JSONB ocupa ~25 MB; el original, ~1.7 MB (medido).
@@ -14,7 +14,7 @@ Formato corto de ADR: contexto → decisión → consecuencia. Fecha entre paré
 
 ## D3. Historial que solo guarda cambios (2026-12-10)
 - **Decisión:** `gold.precio_historial` inserta una fila solo cuando el precio cambia.
-- **Consecuencia:** serie real para las Entregas 2 y 3 sin llenar el plan gratis.
+- **Consecuencia:** se acumula una serie histórica real sin llenar el plan gratis.
 
 ## D4. Cruce de ubicación sin inventar coordenadas (2026-12-10)
 - **Decisión:** prioridad `nro_registro` → `codigo_osinerg` → RUC + dirección normalizada → sin cruce. Coordenadas fuera de su región se anulan.

@@ -1,12 +1,42 @@
 # Radar de combustible Perú
 
-Pipeline de datos que toma los precios oficiales de combustible de **Osinergmin**, los valida, los cruza con la ubicación de cada grifo y los publica para una web que recomienda dónde cargar según el **precio final**: lo que cuesta el combustible más ir y volver (combustible, mantenimiento y tiempo).
+**¿Dónde conviene cargar combustible en Lima y Callao?** Un pipeline carga cada hora los precios oficiales de Osinergmin, una web los pone en el mapa y un agente de IA (**Juan "Mecánico"**) responde preguntas con esos mismos datos.
 
-**🗺️ Web: https://poncoy.github.io/radar-combustible-peru/**
+| 🗺️ [**Ver el mapa**](https://poncoy.github.io/radar-combustible-peru/) | 💬 [**Preguntarle a Juan**](https://radar-combustible-agente.onrender.com/) |
+|---|---|
 
-> **Estado (2026-12-11) — Entrega 1 completa:** web con mapa de Lima y Callao, precio final con traslado, Top 3 con rutas por calles, ranking por puesto y filtros por color; ingesta automática cada hora con calidad, cuarentena, monitoreo y alertas. Pendiente: app instalable en el celular, tráfico en vivo y más regiones.
->
-> 📚 Documentación: [arquitectura y linaje](docs/arquitectura.md) · [diccionario de datos](docs/diccionario.md) · [calidad](docs/calidad.md) · [decisiones](docs/decisiones.md)
+El chat usa un plan gratuito: si estaba dormido, la primera carga tarda cerca de un minuto.
+
+<p>
+  <img src="docs/img/mapa.jpg" alt="Mapa con los grifos recomendados y el costo de ir a cada uno" width="68%">
+  <img src="docs/img/juan.jpg" alt="Juan responde el precio promedio de GLP y gasolina regular" width="28%">
+</p>
+
+## Qué demuestra este proyecto
+
+| Tema | Cómo está resuelto |
+|---|---|
+| Ingesta | Carga programada cada hora, sin duplicar si el archivo no cambió, con alerta si falla |
+| Calidad de datos | Reglas bloqueantes y cuarentena: nada se borra en silencio |
+| Modelo | Capas bronze / silver / gold en PostgreSQL y SQL con funciones de ventana |
+| Agente de IA | Google ADK + Gemini. El modelo elige entre herramientas fijas; no escribe SQL |
+| Seguridad | El agente entra a la base con un usuario de solo lectura, con límite de tiempo, filas y uso |
+| Control de respuestas | Una respuesta con un precio que no sale de los datos se descarta |
+| Evaluación | 100 preguntas sobre una foto fija de los datos: 93 sin fallos (2026-12-17) |
+
+📚 Documentación: [arquitectura y linaje](docs/arquitectura.md) · [diccionario de datos](docs/diccionario.md) · [calidad](docs/calidad.md) · [decisiones](docs/decisiones.md)
+
+## El agente
+
+```
+pregunta → Gemini elige la herramienta → consulta fija a PostgreSQL (solo lectura)
+         → respuesta → revisión de cifras → tarjeta gráfica en el chat
+```
+
+- **Qué responde:** dónde conviene cargar (con el costo del viaje), el más barato o más caro, promedios y rangos, comparación entre distritos, cambios de precio y si conviene ir a otro distrito.
+- **Qué no responde:** colas, calidad del combustible, medios de pago ni predicciones; Osinergmin no publica esos datos. Tampoco la marca comercial: la fuente solo trae la razón social.
+- **Privacidad:** lo que se escribe se envía a Google Gemini, y el lugar mencionado, a OpenStreetMap. El botón «¿Cuál me queda más cerca?» calcula la distancia en el navegador.
+- **Código:** carpeta [`agente/`](agente/); la evaluación está en [`agente/evaluacion/`](agente/evaluacion/).
 
 > 📎 **¿De dónde salen los números?** Cada supuesto de la web (rendimiento por combustible, velocidades, mantenimiento, valor del tiempo) tiene su fuente en la tabla [Supuestos y fuentes](#distancia-real-factor-de-rodeo-calibrado). Los rendimientos también se explican dentro de la web, en «Mi auto y mi carga».
 
@@ -97,6 +127,7 @@ src/
   diccionario.py       # genera docs/diccionario.md desde los comentarios de la base
 .github/workflows/     # ci.yml (pruebas), ingesta.yml (programada) y publicar.yml (web)
 analisis/              # calibración del factor de rodeo con rutas reales
+agente/                # agente de IA: herramientas, guardas, servidor, chat y evaluación
 docs/                  # arquitectura y linaje, diccionario, calidad, decisiones
 web/                   # index.html + app.js + styles.css (Leaflet, sin frameworks)
 sql/migraciones/       # V001__...sql, V002__...sql (se aplican una vez, en orden)
@@ -153,7 +184,7 @@ Hallazgo clave: el campo `N` de ArcGIS coincide con `NRO_REGISTRO` del Excel, lo
 | Una regla de calidad nueva | Una función en `quality.py` que usa `Revision.apartar()` |
 | Más volumen | Ya se usa `COPY` e índices; el cruce es por conjuntos (pandas `merge`), no fila por fila |
 
-**Límites conocidos:** pensado para decenas o cientos de miles de filas por corrida, no para cientos de millones. Para ese salto está prevista la Entrega 2 (Databricks + Delta Lake).
+**Límites conocidos:** pensado para decenas o cientos de miles de filas por corrida, no para cientos de millones.
 
 ---
 
@@ -238,7 +269,7 @@ python -m http.server 8000 --directory web       # abrir http://localhost:8000
 
 ## Decisiones
 
-Resumen en [docs/decisiones.md](docs/decisiones.md) (11 decisiones con contexto y consecuencia, y riesgos conocidos).
+Resumen en [docs/decisiones.md](docs/decisiones.md) (14 decisiones con contexto y consecuencia, y riesgos conocidos).
 
 ---
 
