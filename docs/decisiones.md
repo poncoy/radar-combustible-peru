@@ -71,3 +71,8 @@ Formato corto de ADR: contexto → decisión → consecuencia. Fecha entre paré
 - **Token del disparador:** si vence o se revoca, la carga horaria se detiene; cron-job.org avisa por correo cuando una ejecución falla.
 - **Repositorio inactivo:** GitHub pausa los workflows programados tras 60 días sin actividad.
 - **Fuente única:** si Osinergmin cambia la URL o el formato, la corrida se bloquea (regla 1) y abre un issue.
+
+## D15. Ruta real y tráfico por hora antes de recomendar (2026-12-23)
+- **Contexto:** en la calle, un grifo estimado a 3.2 km y 11 min estaba a 5.8 km y 37 min (Waze, 8 p. m.).
+- **Decisión:** la web mide con OSRM (servicio de tablas) la ruta a cada grifo del radio y aplica el modelo de tráfico por franja horaria del agente. El factor de rodeo (D8) queda solo como respaldo, avisando.
+- **Consecuencia:** la ubicación se envía a OSRM al calcular. El tiempo sigue siendo típico, no en vivo. «Gasolina premium» y «Gasohol premium» se muestran como una sola, con el precio más reciente.

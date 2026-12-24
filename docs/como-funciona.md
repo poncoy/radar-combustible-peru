@@ -91,7 +91,7 @@ Corre en servidores de GitHub: no depende de una computadora encendida. La caden
 
 - **Semáforo:** entre los grifos del radio con precio vigente, verde = tercio más barato, ámbar = medio, rojo = más caro; gris = precio con más de 15 días.
 - **Ahorro neto:** `(precio_más_cercano − precio) × cantidad − (2 × km_extra ÷ rendimiento) × precio`. La referencia es el grifo más cercano con precio vigente; cantidad y rendimiento los ingresa el usuario (con unidades para GLP y GNV).
-- **Privacidad:** la ubicación se usa solo en el navegador; no se envía ni se guarda.
+- **Privacidad:** la ubicación no se guarda; para medir las rutas por calles se consulta a OSRM (OpenStreetMap).
 - La web lee un JSON estático: la base de datos nunca queda expuesta a internet.
 
 ---

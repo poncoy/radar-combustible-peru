@@ -1,6 +1,6 @@
 // Radar de combustible – lógica de la página (sin frameworks).
-// Lee data/precios.json (generado por src/publish.py). La ubicación se usa solo
-// en el navegador: no se envía ni se guarda en ningún lado.
+// Lee data/precios.json (generado por src/publish.py). La ubicación no se guarda; para
+// medir las rutas por calles se consulta a OSRM (OpenStreetMap).
 
 const LIMA = [-12.0464, -77.0428];
 const KM_MAX_FUERA_DE_ZONA = 40;            // más lejos que esto del centro de Lima = fuera de cobertura
@@ -56,19 +56,20 @@ function kmPorCalles(kmRecta) {
   return kmRecta * t.factor;
 }
 
-// Velocidad sin tráfico medida con 436 rutas reales (analisis/factor_rodeo.py); ver ESCENARIOS.
+// Velocidad sin tráfico medida con 436 rutas reales (analisis/factor_rodeo.py).
 function velocidadLibre() { return estado.datos?.meta.factor_rodeo?.velocidad_sin_trafico_kmh ?? 39; }
 
-/** Costo total de cargar en un grifo a `km` (por calles, solo ida) de ti. */
-function costear(precio, km) {
+/** Costo total de cargar en un grifo a `km` (por calles, solo ida) de ti. `minLibre` son los
+ *  minutos de ida sin tráfico según OSRM; si no se midieron, se estiman con la velocidad libre. */
+function costear(precio, km, minLibre) {
   const { cantidad, rendimiento, valorHora, desgasteKm, extraAntiguedad, escenario } = estado.params;
   const kmIdaVuelta = 2 * km;
   const surtidor = precio * cantidad;
   // Consumo real = consumo declarado × (1 + extra por antigüedad) × (1 + extra por tráfico)
   // El rendimiento "en Lima" ya incluye el tráfico promedio (17.2 km/h). Si vas a una hora más
   // lenta, los minutos de más los pasas casi detenido: se suma el consumo en ralentí.
-  const minIdaVuelta = (kmIdaVuelta / escenario.kmh) * 60;
-  const minPromedio = (kmIdaVuelta / ESCENARIOS.promedio.kmh) * 60;
+  const minIdaVuelta = 2 * minutosConTrafico(minLibre ?? (km / velocidadLibre()) * 60, escenario.franja);
+  const minPromedio = (kmIdaVuelta / KMH_PROMEDIO) * 60;
   const minAtascado = Math.max(0, minIdaVuelta - minPromedio);
   const ralenti = unidadActual().ralenti * (minAtascado / 60);
   const factorConsumo = 1 + extraAntiguedad / 100;
@@ -81,15 +82,33 @@ function costear(precio, km) {
            minIdaVuelta, tiempo, total, precioFinal: total / cantidad };
 }
 
-// Velocidades reales de Lima (fuentes en README):
-// - promedio y hora punta: TomTom Traffic Index 2025 / Asociación Automotriz del Perú (AAP)
-// - madrugada: rutas OSRM sin tráfico medidas en analisis/factor_rodeo.py
-const ESCENARIOS = {
-  madrugada:   { nombre: "De madrugada (vías libres)",      get kmh() { return velocidadLibre(); } },
-  promedio:    { nombre: "Promedio del día en Lima",        kmh: 17.2 },  // TomTom 2025: 10 km en 34 min 53 s
-  punta_am:    { nombre: "Hora punta de la mañana",         kmh: 13.9 },  // AAP con datos TomTom 2025
-  punta_pm:    { nombre: "Hora punta de la tarde-noche",    kmh: 11.7 },  // AAP con datos TomTom 2025
-};
+// Tiempo con tráfico = base + factor × minutos de OSRM (que es sin tráfico). Mismo modelo y
+// valores que el agente (agente/rutas.py), ajustados con 10 rutas de Lima contra Google Maps
+// (agente/evaluacion/calibracion_trafico.json). Es tráfico típico, no en vivo.
+const TRAFICO = { punta: [8.5, 2.38], dia: [6.1, 2.05], noche: [7.6, 1.26] };   // [base, factor]
+const RUTA_MAS_CORTA_MEDIDA = 5.6;   // minutos sin tráfico; por debajo, la base se reduce en proporción
+const KMH_PROMEDIO = 17.2;           // TomTom 2025; el rendimiento «en Lima» ya incluye este tráfico
+const NOMBRE_FRANJA = { punta: "En hora punta", dia: "De día", noche: "De noche" };
+
+function minutosConTrafico(minLibre, franja) {
+  const [base, factor] = TRAFICO[franja];
+  return base * Math.min(1, minLibre / RUTA_MAS_CORTA_MEDIDA) + factor * minLibre;
+}
+
+function franjaDeHora(hora) {
+  if ((hora >= 7 && hora < 10) || (hora >= 17 && hora < 21)) return "punta";
+  return hora >= 22 || hora < 6 ? "noche" : "dia";
+}
+
+/** Franja elegida en el formulario; «ahora» usa la hora actual de Lima. */
+function escenarioElegido() {
+  let franja = $("hora").value;
+  if (franja === "ahora") {
+    const hora = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: "America/Lima" });
+    franja = franjaDeHora(Number(hora.format(new Date())));
+  }
+  return { franja, nombre: NOMBRE_FRANJA[franja] };
+}
 
 
 /** Semáforo por tercios de precio entre los grifos con precio vigente de la zona. */
@@ -146,6 +165,7 @@ async function iniciar() {
 
   const r = await fetch("data/precios.json", { cache: "no-cache" });
   estado.datos = await r.json();
+  unirPremium(estado.datos);
   for (const g of estado.datos.grifos) (estado.porDistrito[g.distrito] ??= []).push(g);
 
   // En celular el pie de página va al final del panel, para que no le quite altura al mapa.
@@ -179,11 +199,25 @@ async function iniciar() {
   pedirUbicacion();                 // al abrir, intenta ubicarte solo; si no hay permiso, se elige el distrito
 }
 
+// Muchos grifos reportan «premium» con dos códigos (125 gasolina y 127 gasohol) y uno suele
+// quedar viejo: se muestra una sola, con el precio de fecha más reciente.
+function unirPremium(datos) {
+  for (const g of datos.grifos) {
+    const gasolina = g.precios["125"], gasohol = g.precios["127"];
+    if (!gasolina) continue;
+    if (!gasohol || gasolina.fecha > gasohol.fecha) g.precios["127"] = gasolina;
+    delete g.precios["125"];
+  }
+  datos.productos = datos.productos.filter((p) => p.codigo !== "125");
+  const premium = datos.productos.find((p) => p.codigo === "127");
+  if (premium) Object.assign(premium, { nombre: "Gasolina premium", grifos: datos.grifos.filter((g) => g.precios["127"]).length });
+}
+
 function llenarCombustibles() {
   const sel = $("producto");
   const grupos = {};
   // Orden pedido: gasolina, gasohol, GLP, GNV y al final el diésel (B5 y 2). Los códigos no listados van al final.
-  const ORDEN = ["124", "125", "126", "127", "49", "131", "40", "69"];
+  const ORDEN = ["124", "126", "127", "49", "131", "40", "69"];
   const rango = (c) => (ORDEN.includes(c) ? ORDEN.indexOf(c) : ORDEN.length);
   const ordenados = [...estado.datos.productos].sort((a, b) => rango(a.codigo) - rango(b.codigo));
   for (const p of ordenados) {
@@ -273,6 +307,7 @@ function elegirDistrito() {
 
 function fijarUbicacion(punto, zoom) {
   estado.ubicacion = punto;
+  for (const [clave, m] of medidas) if (!m) medidas.delete(clave);   // reintentar las que fallaron
   if (zoom) estado.mapa.setView(punto, zoom, { animate: false });   // sin animar: Safari ignora el encuadre si llega a mitad de otra animación
   estado.encuadrar = true;          // al cambiar de lugar, el mapa muestra tu punto y el Top 3
   actualizar();
@@ -331,7 +366,7 @@ function actualizar() {
   const valorHora = Math.max(0, Number($("valor-hora").value) || 0);
   const desgasteKm = Math.max(0, Number($("desgaste").value) || 0);
   const extraAntiguedad = Number($("antiguedad").value);       // % de consumo extra
-  const escenario = ESCENARIOS[$("hora").value];
+  const escenario = escenarioElegido();
   const diasAntiguo = estado.datos.meta.dias_precio_antiguo;
 
   estado.capa.clearLayers();
@@ -394,6 +429,20 @@ function actualizar() {
     return;
   }
 
+  // Antes de recomendar, medir la ruta real a cada grifo del radio.
+  const sinMedir = cerca.filter((g) => !medidas.has(claveRuta(g)));
+  if (sinMedir.length) {
+    $("estado").textContent = "Midiendo las rutas por calles…";
+    $("explicacion").hidden = $("leyenda").hidden = $("filtros").hidden = true;
+    $("hero").hidden = $("podio").hidden = $("todos").hidden = $("como").hidden = true;
+    medirRutas(sinMedir);
+    return;
+  }
+  for (const g of cerca) {
+    const m = medidas.get(claveRuta(g));
+    if (m) { g.km = m.km; g.minLibre = m.min; }
+  }
+
   // Referencia: el grifo más cercano con precio vigente (si no hay, el más cercano).
   const vigentes = cerca.filter((g) => !g.antiguo);
   const referencia = (vigentes.length ? vigentes : cerca).reduce((a, b) => (a.km <= b.km ? a : b));
@@ -401,7 +450,7 @@ function actualizar() {
   // PRECIO FINAL (como un buscador de vuelos con impuestos incluidos):
   // surtidor + combustible para ir y volver + tu tiempo de ida y vuelta, por galón/m³.
   estado.params = { cantidad, rendimiento, valorHora, desgasteKm, extraAntiguedad, escenario };
-  for (const g of cerca) Object.assign(g, costear(g.precio, g.km));
+  for (const g of cerca) Object.assign(g, costear(g.precio, g.km, g.minLibre));
   for (const g of cerca) {
     g.ahorro = referencia.total - g.total;
     g.esReferencia = g.id === referencia.id;
@@ -443,7 +492,9 @@ function actualizar() {
     estado.encuadrar = false;
   }
   dibujarRutas(visibles.slice(0, 3));
-  $("estado").textContent = `${cerca.length} grifos a menos de ${radio} km, con ${productoActual().nombre}.`;
+  const estimados = cerca.filter((g) => g.minLibre === undefined).length;
+  $("estado").textContent = `${cerca.length} grifos a menos de ${radio} km, con ${productoActual().nombre}.` +
+    (estimados ? ` ⚠️ En ${estimados} no pude medir la ruta: distancia y tiempo son aproximados.` : "");
   pintarHero(visibles[0], filtro);
   $("hero").hidden = !visibles.length;
   $("podio").hidden = visibles.length < 2;
@@ -587,37 +638,51 @@ function bloqueViaje(g) {
   return html;
 }
 
-/** Botón que pide la ruta real por calles (OSRM, OpenStreetMap) y la dibuja en el mapa. */
+/** Botón del globo: dibuja la ruta en el mapa. */
 function botonSimular(g) {
   const caja = document.createElement("div");
   caja.className = "simulador";
   const b = Object.assign(document.createElement("button"), {
     type: "button", className: "btn-simular", textContent: "🗺️ Ver ruta aquí",
   });
-  const out = document.createElement("div");
-  b.addEventListener("click", async () => {
-    b.disabled = true;
-    out.textContent = "Calculando ruta por calles…";
-    try {
-      const [la0, lo0] = estado.ubicacion;
-      const ruta = await verRuta(g);
-      const km = ruta.distance / 1000, min = ruta.duration / 60;
-      const real = costear(g.precio, km);
-      const u = unidadActual();
-      out.innerHTML =
-        `<b>Ruta real</b> (OpenStreetMap, sin tráfico): ${km.toFixed(1)} km y ~${Math.round(min)} min de ida ` +
-        `(${(2 * km).toFixed(1)} km ida y vuelta).<br>` +
-        `Precio final con esta ruta: <b>${soles(real.precioFinal)} por ${u.sing}</b> ` +
-        `(estimado antes: ${soles(g.precioFinal)}).<br>` +
-        `<a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin=${la0},${lo0}` +
-        `&destination=${g.lat},${g.lon}&travelmode=driving">Ver tiempo con tráfico de ahora en Google Maps ↗</a>`;
-    } catch {
-      out.textContent = "No se pudo calcular la ruta ahora (servicio gratuito ocupado). Intenta en un momento.";
-    }
-    b.disabled = false;
-  });
-  caja.append(b, out);
+  conectarRuta(b, g);
+  caja.append(b);
   return caja;
+}
+
+// ---------- Medición de rutas ----------
+
+const MAX_DESTINOS = 90;       // límite de puntos por consulta a OSRM
+const medidas = new Map();     // "origen>id" → {km, min} o null si no se pudo medir
+const midiendo = new Set();
+
+function claveRuta(g) {
+  const [la0, lo0] = estado.ubicacion;
+  return `${la0.toFixed(4)},${lo0.toFixed(4)}>${g.id}`;
+}
+
+/** Km por calles y minutos sin tráfico desde tu ubicación a varios grifos (una consulta por lote). */
+async function medirRutas(grifos) {
+  const [la0, lo0] = estado.ubicacion;
+  const pendientes = grifos.map((g) => ({ g, clave: claveRuta(g) })).filter((p) => !midiendo.has(p.clave));
+  if (!pendientes.length) return;
+  for (const p of pendientes) midiendo.add(p.clave);
+  for (let i = 0; i < pendientes.length; i += MAX_DESTINOS) {
+    const lote = pendientes.slice(i, i + MAX_DESTINOS);
+    const puntos = [`${lo0},${la0}`, ...lote.map((p) => `${p.g.lon},${p.g.lat}`)].join(";");
+    let metros, segundos;
+    try {
+      const r = await fetch(`https://router.project-osrm.org/table/v1/driving/${puntos}?sources=0&annotations=distance,duration`,
+                            { signal: AbortSignal.timeout(8000) });
+      ({ distances: [metros], durations: [segundos] } = await r.json());
+    } catch { /* sin servicio: se usa la distancia estimada y se avisa */ }
+    lote.forEach((p, n) => {
+      const m = metros?.[n + 1], s = segundos?.[n + 1];
+      medidas.set(p.clave, m != null && s != null ? { km: m / 1000, min: s / 60 } : null);
+      midiendo.delete(p.clave);
+    });
+  }
+  actualizar();
 }
 
 // ---------- Rutas en el mapa (como Google Maps / Waze) ----------
@@ -654,7 +719,7 @@ function trazarRuta(ruta, g, color, capa = estado.rutas) {
 /** Una fila de etiqueta: tiempo según la hora elegida, km y costo de llegar y volver. */
 function filaRuta(ruta, g, icono) {
   const km = ruta.distance / 1000;
-  const c = costear(g.precio, km);
+  const c = costear(g.precio, km, ruta.duration / 60);
   return `<div class="ruta-fila"><span class="ruta-ic">${icono}</span>` +
          `<b>${Math.round(c.minIdaVuelta / 2)} min</b><small>${km.toFixed(1)} km</small>` +
          `<b class="ruta-costo">${soles(c.total - c.surtidor)}</b></div>`;
@@ -671,11 +736,11 @@ async function verRuta(g) {
   const ruta = await pedirRuta(g);
   estado.rutaElegida.clearLayers();
   const coords = trazarRuta(ruta, g, colorRuta(g), estado.rutaElegida);
-  const c = costear(g.precio, ruta.distance / 1000);
+  const c = costear(g.precio, ruta.distance / 1000, ruta.duration / 60);
   const mejor = Object.values(estado.calculo).find((x) => x.medalla === MEDALLAS[0]);
   let comparacion = "";
   if (mejor && mejor.id !== g.id) {
-    const m = costear(mejor.precio, (cacheRutaDe(mejor)?.distance ?? mejor.km * 1000) / 1000);
+    const m = costear(mejor.precio, mejor.km, mejor.minLibre);
     const dif = c.total - m.total;
     comparacion = `<br>${dif > 0 ? `🔺 Pagas <b>${soles(dif)} más</b>` : `🔻 Ahorras <b>${soles(dif)}</b>`} en total que en el 🥇`;
   }
@@ -684,11 +749,6 @@ async function verRuta(g) {
     comparacion, estado.rutaElegida);
   estado.mapa.fitBounds([estado.ubicacion, [g.lat, g.lon]], { padding: [60, 60], maxZoom: 16 });
   return ruta;
-}
-
-function cacheRutaDe(g) {
-  const [la0, lo0] = estado.ubicacion;
-  return cacheRutas.get(`${la0.toFixed(4)},${lo0.toFixed(4)}>${g.id}`);
 }
 
 /** Fracción de la ruta B que pasa a menos de 40 m de la ruta A (camino compartido). */
@@ -838,7 +898,7 @@ function globo(g) {
   const sub = document.createElement("div");
   sub.className = "globo-sub";
   const km = estado.ubicacion
-    ? ` · ≈ ${kmPorCalles(haversineKm(estado.ubicacion, [g.lat, g.lon])).toFixed(1)} km por calles` : "";
+    ? ` · ≈ ${(estado.calculo[g.id]?.km ?? kmPorCalles(haversineKm(estado.ubicacion, [g.lat, g.lon]))).toFixed(1)} km por calles` : "";
   sub.textContent = nombrePropio(g.distrito) + km;
   const ultima = Object.values(g.precios).map((x) => x.fecha).sort().at(-1);
   const act = document.createElement("div");
@@ -926,7 +986,7 @@ function pintarPie() {
     `Precios oficiales publicados por Osinergmin el <b>${f(m.archivo_fuente_modificado)}</b> · ` +
     `revisado por última vez el ${f(m.ultima_corrida)} · ` +
     (WEB_ACTUALIZADA.startsWith("__") ? "" : `Web actualizada el ${f(WEB_ACTUALIZADA)} · `) +
-    `Distancias en línea recta: confirma el precio en el grifo. · Fuentes: ${fuentes} · ` +
+    `Tiempos con tráfico típico, no en vivo: confírmalos en Waze o Google Maps, y el precio en el grifo. · Fuentes: ${fuentes} · ` +
     `<a href="https://github.com/poncoy/radar-combustible-peru" target="_blank" rel="noopener">Cómo está hecho</a>`;
 }
 
