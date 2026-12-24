@@ -66,14 +66,18 @@ def ubicar(lugar: str, distrito: str, centro: tuple[float, float]) -> tuple[floa
 
 def medir(origen: tuple[float, float], destinos: list[tuple[float, float]]) -> list[tuple[float, float]] | None:
     """[(km por calles, minutos sin tráfico)] de ida hasta cada destino, o None si no se pudo."""
-    if not activas() or not destinos or len(destinos) > MAX_DESTINOS:
+    if not activas() or not destinos:
         return None
-    puntos = ";".join(f"{lon:.5f},{lat:.5f}" for lat, lon in [origen, *destinos])
-    try:
-        r = _json(f"{OSRM}{puntos}?sources=0&annotations=distance,duration")
-        metros, segundos = r["distances"][0][1:], r["durations"][0][1:]
-    except (OSError, ValueError, KeyError, IndexError):
-        return None
-    if len(metros) != len(destinos) or None in metros or None in segundos:
-        return None
-    return [(m / 1000, s / 60) for m, s in zip(metros, segundos)]
+    medidas: list[tuple[float, float]] = []
+    for i in range(0, len(destinos), MAX_DESTINOS):
+        lote = destinos[i:i + MAX_DESTINOS]
+        puntos = ";".join(f"{lon:.5f},{lat:.5f}" for lat, lon in [origen, *lote])
+        try:
+            r = _json(f"{OSRM}{puntos}?sources=0&annotations=distance,duration")
+            metros, segundos = r["distances"][0][1:], r["durations"][0][1:]
+        except (OSError, ValueError, KeyError, IndexError):
+            return None
+        if len(metros) != len(lote) or None in metros or None in segundos:
+            return None
+        medidas += [(m / 1000, s / 60) for m, s in zip(metros, segundos)]
+    return medidas

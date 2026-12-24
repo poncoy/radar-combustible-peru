@@ -2,11 +2,13 @@
 import os
 import time
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import psycopg
 
 from src import config
 
+LIMA = ZoneInfo(config.ZONA_HORARIA)
 PROVINCIAS = sorted({p for r in config.REGIONES.values() for p in r["provincias"]})
 TOPE_FILAS = 3000
 # Los datos cambian cada hora; abrir conexiones a Neon costaba ~4 s por pregunta.
@@ -38,8 +40,15 @@ def _consultar(sql: str, parametros: tuple = ()) -> list[tuple]:
     return filas
 
 
+# «Gasolina» y «gasohol» del mismo tipo se muestran como uno solo (igual que la web):
+# código que queda -> (código que se le junta, nombre público)
+UNIDOS = {"126": ("124", "Gasolina regular"), "127": ("125", "Gasolina premium")}
+
+
 def productos() -> list[tuple]:
-    return _consultar("SELECT cod_producto, nombre_publico, unidad FROM silver.producto ORDER BY orden")
+    filas = _consultar("SELECT cod_producto, nombre_publico, unidad FROM silver.producto ORDER BY orden")
+    ocultos = {otro for otro, _nombre in UNIDOS.values()}
+    return [(c, UNIDOS[c][1] if c in UNIDOS else n, u) for c, n, u in filas if c not in ocultos]
 
 
 def distritos() -> list[tuple]:
@@ -52,7 +61,7 @@ def distritos() -> list[tuple]:
         GROUP BY distrito ORDER BY distrito""", (PROVINCIAS,))
 
 
-def precios_de(cod_producto: str) -> list[tuple]:
+def _filas_de(cod_producto: str) -> list[tuple]:
     return _consultar("""
         SELECT codigo_osinerg, razon_social, distrito, direccion,
                round(lat::numeric, 5)::float, round(lon::numeric, 5)::float, precio::float, fecha_registro
@@ -61,7 +70,27 @@ def precios_de(cod_producto: str) -> list[tuple]:
         ORDER BY codigo_osinerg""", (PROVINCIAS, cod_producto))
 
 
+def _por_grifo(cod_producto: str) -> dict[str, tuple[tuple, str]]:
+    """grifo -> (fila, código de origen). Con dos códigos manda el de fecha más reciente."""
+    codigos = (cod_producto, UNIDOS[cod_producto][0]) if cod_producto in UNIDOS else (cod_producto,)
+    elegidos: dict[str, tuple[tuple, str]] = {}
+    dia = lambda fila: fila[7].astimezone(LIMA).date()
+    for codigo in codigos:
+        for fila in _filas_de(codigo):
+            actual = elegidos.get(fila[0])
+            if actual is None or dia(fila) > dia(actual[0]):
+                elegidos[fila[0]] = (fila, codigo)
+    return elegidos
+
+
+def precios_de(cod_producto: str) -> list[tuple]:
+    elegidos = _por_grifo(cod_producto)
+    return [elegidos[g][0] for g in sorted(elegidos)]
+
+
 def cambios_de(codigo_grifo: str, cod_producto: str) -> list[tuple]:
+    if cod_producto in UNIDOS:      # el historial es el del código cuyo precio se muestra
+        cod_producto = _por_grifo(cod_producto).get(codigo_grifo, (None, cod_producto))[1]
     return _consultar("""
         SELECT vigente_desde, precio::float, precio_anterior::float, variacion::float
         FROM gold.variacion_precio

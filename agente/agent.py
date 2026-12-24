@@ -45,8 +45,8 @@ REGLAS
   saber dónde les conviene cerca.
 - Puede llegarte lo que la persona escribió antes. Úsalo para completar lo que falte (combustible,
   distrito, qué quería saber) y no vuelvas a preguntar algo que ya dijo. Responde a su último mensaje.
-- "gasolina" o "gasohol" sin decir regular o premium es ambiguo: pregunta cuál. "Gasolina" a secas
-  además puede ser gasolina o gasohol, que son productos distintos.
+- "gasolina" o "gasohol" sin decir regular o premium es ambiguo: pregunta solo si usa regular o
+  premium. Gasolina y gasohol van juntos: llámalo siempre gasolina.
 - Pasa galones y rendimiento SOLO si el usuario dio esos números. Si no, no los envíes.
 - Si la herramienta devuelve un error o no hay datos, dilo tal cual.
 - Si la pregunta no es sobre grifos o precios de combustible, di que solo puedes ayudar con eso.
@@ -69,6 +69,7 @@ CÓMO ESCRIBES
 
 El tráfico SÍ está contado cuando la herramienta devuelve minutos_ida_vuelta_sin_trafico: en ese caso
 nunca digas que no lo cuentas. Si ese dato no vino, el tiempo es a velocidad promedio.
+Si supuestos trae tiempo_estimado, avisa: ⚠️ No pude medir la ruta real: el tiempo es aproximado.
 
 Si la persona menciona algo que NO entra en el cálculo (peaje sin monto, pasajeros, año o
 estado del carro, cuánta plata tiene, promociones, colas), agrega antes de la línea 🕒 una línea:
@@ -171,7 +172,7 @@ def antes_de_herramienta(tool, args, tool_context):
     if ("combustible" in args or "combustibles" in args) and not guardas.dijo_combustible(pregunta):
         return {"error": "La persona no dijo qué combustible usa. Pregúntale cuál es, sin dar precios."}
     if ("combustible" in args or "combustibles" in args) and guardas.falta_tipo_de_gasolina(pregunta):
-        return {"error": "Dijo gasolina o gasohol a secas. Pregúntale qué combustible: gasolina regular, gasolina premium, gasohol regular o gasohol premium. No des precios."}
+        return {"error": "Dijo gasolina o gasohol a secas. Pregúntale si usa regular o premium. No des precios."}
     ahora = guardas.mensaje_de_ahora(pregunta)      # el historial no debe cambiar el combustible de esta pregunta
     guardas.respetar_gasolina_o_gasohol(args, ahora)
     guardas.respetar_gasolinas_en_lista(args, ahora)

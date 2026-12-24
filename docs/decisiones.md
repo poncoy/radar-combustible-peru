@@ -75,4 +75,4 @@ Formato corto de ADR: contexto → decisión → consecuencia. Fecha entre paré
 ## D15. Ruta real y tráfico por hora antes de recomendar (2026-12-23)
 - **Contexto:** en la calle, un grifo estimado a 3.2 km y 11 min estaba a 5.8 km y 37 min (Waze, 8 p. m.).
 - **Decisión:** la web mide con OSRM (servicio de tablas) la ruta a cada grifo del radio y aplica el modelo de tráfico por franja horaria del agente. El factor de rodeo (D8) queda solo como respaldo, avisando.
-- **Consecuencia:** la ubicación se envía a OSRM al calcular. El tiempo sigue siendo típico, no en vivo. «Gasolina premium» y «Gasohol premium» se muestran como una sola, con el precio más reciente.
+- **Consecuencia:** la ubicación se envía a OSRM al calcular. El tiempo sigue siendo típico, no en vivo. La gasolina y el gasohol del mismo tipo (regular o premium) se muestran como uno solo, con el precio más reciente. El chat usa la misma regla y también mide la ruta real desde el centro del distrito.

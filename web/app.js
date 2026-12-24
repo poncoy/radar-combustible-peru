@@ -165,7 +165,7 @@ async function iniciar() {
 
   const r = await fetch("data/precios.json", { cache: "no-cache" });
   estado.datos = await r.json();
-  unirPremium(estado.datos);
+  unirDuplicados(estado.datos);
   for (const g of estado.datos.grifos) (estado.porDistrito[g.distrito] ??= []).push(g);
 
   // En celular el pie de página va al final del panel, para que no le quite altura al mapa.
@@ -199,25 +199,29 @@ async function iniciar() {
   pedirUbicacion();                 // al abrir, intenta ubicarte solo; si no hay permiso, se elige el distrito
 }
 
-// Muchos grifos reportan «premium» con dos códigos (125 gasolina y 127 gasohol) y uno suele
-// quedar viejo: se muestra una sola, con el precio de fecha más reciente.
-function unirPremium(datos) {
-  for (const g of datos.grifos) {
-    const gasolina = g.precios["125"], gasohol = g.precios["127"];
-    if (!gasolina) continue;
-    if (!gasohol || gasolina.fecha > gasohol.fecha) g.precios["127"] = gasolina;
-    delete g.precios["125"];
+// «Gasolina» y «gasohol» del mismo tipo son lo mismo para quien carga, y muchos grifos dejan uno de
+// los dos códigos sin actualizar: se muestra uno solo, con el precio de fecha más reciente.
+const UNIDOS = { "126": ["124", "Gasolina regular"], "127": ["125", "Gasolina premium"] };
+
+function unirDuplicados(datos) {
+  for (const [codigo, [otro, nombre]] of Object.entries(UNIDOS)) {
+    for (const g of datos.grifos) {
+      const gasolina = g.precios[otro], gasohol = g.precios[codigo];
+      if (!gasolina) continue;
+      if (!gasohol || gasolina.fecha > gasohol.fecha) g.precios[codigo] = gasolina;
+      delete g.precios[otro];
+    }
+    datos.productos = datos.productos.filter((p) => p.codigo !== otro);
+    const unido = datos.productos.find((p) => p.codigo === codigo);
+    if (unido) Object.assign(unido, { nombre, grifos: datos.grifos.filter((g) => g.precios[codigo]).length });
   }
-  datos.productos = datos.productos.filter((p) => p.codigo !== "125");
-  const premium = datos.productos.find((p) => p.codigo === "127");
-  if (premium) Object.assign(premium, { nombre: "Gasolina premium", grifos: datos.grifos.filter((g) => g.precios["127"]).length });
 }
 
 function llenarCombustibles() {
   const sel = $("producto");
   const grupos = {};
   // Orden pedido: gasolina, gasohol, GLP, GNV y al final el diésel (B5 y 2). Los códigos no listados van al final.
-  const ORDEN = ["124", "126", "127", "49", "131", "40", "69"];
+  const ORDEN = ["126", "127", "49", "131", "40", "69"];
   const rango = (c) => (ORDEN.includes(c) ? ORDEN.indexOf(c) : ORDEN.length);
   const ordenados = [...estado.datos.productos].sort((a, b) => rango(a.codigo) - rango(b.codigo));
   for (const p of ordenados) {

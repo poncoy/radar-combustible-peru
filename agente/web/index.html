@@ -293,17 +293,16 @@
   // Si Juan pregunta qué combustible usas, se marca con un toque en vez de escribirlo.
   // [título del grupo, [[lo que dice el botón, lo que se le manda a Juan]]]
   const COMBUSTIBLES = [["⛽ Gasolina", [["Regular", "Gasolina regular"], ["Premium", "Gasolina premium"]]],
-                        ["🌽 Gasohol", [["Regular", "Gasohol regular"], ["Premium", "Gasohol premium"]]],
                         ["🚕 Otros", [["GLP", "GLP"], ["GNV", "GNV"], ["Diésel B5", "Diésel B5"]]]];
   function pideCombustible(respuesta) {
     if (!respuesta.includes("?") || respuesta.includes("🕒")) return false;
     const nombrados = [/gasolina|gasohol/i, /GLP/i, /GNV/i, /di[eé]sel/i].filter(x => x.test(respuesta)).length;
-    return /qué combustible|gasohol regular|regular o premium/i.test(respuesta) || nombrados >= 2;
+    return /qué combustible|gasolina regular|regular o premium/i.test(respuesta) || nombrados >= 2;
   }
   function opciones(texto, saludo) {
     const soloGasolina = /gasolina|gasohol/i.test(texto);
     const d = mensaje("agente", saludo + "\n" + (soloGasolina ? "¿Cuál de estas le echas a tu nave?" : "¿Qué le echas a tu nave?"));
-    for (const [titulo, botonesGrupo] of COMBUSTIBLES.slice(0, soloGasolina ? 2 : 3)) {
+    for (const [titulo, botonesGrupo] of COMBUSTIBLES.slice(0, soloGasolina ? 1 : 2)) {
       const caja = nodo("div", "opciones");
       for (const [etiqueta, envio] of botonesGrupo) {
         const b = nodo("button", "", etiqueta);

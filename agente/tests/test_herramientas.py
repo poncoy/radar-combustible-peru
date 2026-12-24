@@ -33,7 +33,7 @@ def test_ordena_por_precio_final_y_deja_antiguos_al_final():
     assert [g["grifo"] for g in r["mejor_precio_final"]] == ["GRIFO B", "GRIFO A", "GRIFO C"]
     assert r["mejor_precio_final"][-1]["precio_antiguo"] is True
     assert r["supuestos"] == {"cantidad": 10, "rendimiento_km": 25, "radio_km": 3.0,
-                              "origen": "centro del distrito"}
+                              "origen": "centro del distrito", "tiempo_estimado": "no se pudo medir la ruta real"}
     assert r["grifos_en_radio"] == 3          # D está a más de 3 km
     assert [g["grifo"] for g in r["mas_baratos_en_el_distrito"]][0] == "GRIFO D"
 
@@ -89,9 +89,10 @@ def dos_distritos(monkeypatch):
 
 def test_viaje_suma_combustible_desgaste_y_tiempo(dos_distritos):
     dos_distritos(9.50)
-    r = herramientas.comparar_viaje("glp", "Lince", "Surco")
+    r = herramientas.comparar_viaje("glp", "Lince", "Surco", hora=12)
     km = precio.km_por_calles(precio.haversine_km((-12.085, -77.035), LEJOS), herramientas._tramos())
-    esperado = precio.costear(9.50, km, 10, 25, precio.UNIDADES["Galones"][2])["total"]
+    minutos = rutas.minutos_con_trafico(km / herramientas._velocidad_libre() * 60, 12)
+    esperado = precio.costear(9.50, km, 10, 25, precio.UNIDADES["Galones"][2], kmh=km / (minutos / 60))["total"]
     assert r["ir_solo_a_cargar"]["total"] == round(esperado, 2)
     assert r["ir_solo_a_cargar"]["conviene"] is False        # ahorra 50 céntimos, el viaje cuesta más
     assert r["si_igual_vas_para_alla"] ["conviene"] is True  # de paso sí
@@ -125,6 +126,20 @@ def test_con_un_lugar_conocido_usa_ruta_real_y_trafico(dos_distritos, monkeypatc
     assert ir["km_de_ida"] == 12.0 and ir["minutos_ida_vuelta_sin_trafico"] == 40
     assert ir["minutos_ida_vuelta"] == round(2 * (8.5 + 2.38 * 20))
     assert noche["ir_solo_a_cargar"]["minutos_ida_vuelta"] == round(2 * (7.6 + 1.26 * 20))
+
+
+def test_desde_el_centro_del_distrito_tambien_usa_la_ruta_real(monkeypatch):
+    monkeypatch.setattr(rutas, "medir", lambda origen, destinos: [(12.0, 20.0)] * len(destinos))
+    r = herramientas.buscar_grifos("glp", "Lince", hora=19)
+    assert r["supuestos"]["origen"] == "centro del distrito" and "tiempo_estimado" not in r["supuestos"]
+    mejor = r["mejor_precio_final"][0]
+    assert mejor["km_por_calles"] == 12.0 and mejor["minutos_ida_vuelta"] == round(2 * (8.5 + 2.38 * 20))
+
+
+def test_gasohol_y_gasolina_son_el_mismo_producto(monkeypatch):
+    monkeypatch.setattr(datos, "productos", lambda: [("127", "Gasolina premium", "Galones")])
+    for dicho in ("gasohol premium", "gasolina premium", "125"):
+        assert herramientas._combustible(dicho)[0] == "127"
 
 
 def test_si_no_encuentra_el_lugar_usa_el_centro_y_lo_dice(monkeypatch):

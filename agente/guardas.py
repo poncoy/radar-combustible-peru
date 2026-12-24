@@ -54,7 +54,7 @@ def respetar_gasolina_o_gasohol(args: dict, pregunta: str) -> None:
 
 
 def falta_tipo_de_gasolina(pregunta: str) -> bool:
-    """¿Dijo «gasolina» o «gasohol» a secas? Entonces hay que preguntarle cuál: son cuatro productos."""
+    """¿Dijo «gasolina» o «gasohol» a secas? Entonces hay que preguntarle si usa regular o premium."""
     t = pregunta.lower()
     return bool(re.search(r"\b(gasolina|gasohol)\b", t)) and not re.search(r"\b(regular|premium|84|90|95|97|98|glp|gnv)\b|di[eé]sel", t)
 
