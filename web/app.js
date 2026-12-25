@@ -162,6 +162,14 @@ async function iniciar() {
   estado.rutas = L.layerGroup().addTo(estado.mapa);
   estado.rutaElegida = L.layerGroup().addTo(estado.mapa);
   agregarBotonAmpliar();
+  estado.cajaRutas = L.control({ position: "bottomleft" });
+  estado.cajaRutas.onAdd = () => {
+    const caja = L.DomUtil.create("div", "caja-rutas");
+    caja.hidden = true;
+    L.DomEvent.disableClickPropagation(caja);
+    return caja;
+  };
+  estado.cajaRutas.addTo(estado.mapa);
 
   const r = await fetch("data/precios.json", { cache: "no-cache" });
   estado.datos = await r.json();
@@ -194,7 +202,15 @@ async function iniciar() {
       $("todos").scrollIntoView({ block: "nearest" });
     });
   }
-  estado.mapa.on("click", (e) => { $("distrito").value = ""; fijarUbicacion([e.latlng.lat, e.latlng.lng]); });
+  estado.mapa.createPane("origen").style.zIndex = 660;   // tu pin va encima de las etiquetas de ruta
+  // Tocar el mapa mueve tu punto de salida, salvo que ese toque sea para cerrar un globo.
+  let cerrabaGlobo = false;
+  estado.mapa.on("preclick", () => { cerrabaGlobo = Boolean(estado.mapa._popup?.isOpen()); });
+  estado.mapa.on("click", (e) => {
+    if (cerrabaGlobo) return;
+    $("distrito").value = "";
+    fijarUbicacion([e.latlng.lat, e.latlng.lng], undefined, { tipo: "mapa" });
+  });
   actualizar();
   pedirUbicacion();                 // al abrir, intenta ubicarte solo; si no hay permiso, se elige el distrito
 }
@@ -274,6 +290,7 @@ function pedirUbicacion() {
     return avisar("Este navegador no permite compartir la ubicación aquí. Elige tu distrito o toca el mapa.");
   }
   const boton = $("ubicarme");
+  const turno = (estado.turnoUbicacion = (estado.turnoUbicacion ?? 0) + 1);
   boton.disabled = true;
   boton.textContent = "Buscando tu ubicación…";
   avisar("");
@@ -282,12 +299,13 @@ function pedirUbicacion() {
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       terminar();
+      if (turno !== estado.turnoUbicacion) return;        // ya elegiste otro punto mientras tanto
       const punto = [pos.coords.latitude, pos.coords.longitude];
       if (haversineKm(punto, LIMA) > KM_MAX_FUERA_DE_ZONA) {
         return avisar("Parece que estás fuera de Lima y Callao, y por ahora solo cubrimos esa zona. Elige un distrito para explorar.");
       }
       $("distrito").value = "";
-      fijarUbicacion(punto, 14);
+      fijarUbicacion(punto, 14, { tipo: "equipo", precision: pos.coords.accuracy });
     },
     (error) => {
       terminar();
@@ -298,7 +316,7 @@ function pedirUbicacion() {
       };
       avisar(motivos[error.code] ?? "No se pudo obtener tu ubicación. Elige tu distrito o toca el mapa.");
     },
-    { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 }
+    { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
   );
 }
 
@@ -306,15 +324,50 @@ function elegirDistrito() {
   const d = estado.datos.distritos.find((x) => x.nombre === $("distrito").value);
   if (!d) return;
   avisar("");
-  fijarUbicacion([d.lat, d.lon], 14);
+  fijarUbicacion([d.lat, d.lon], 14, { tipo: "distrito", nombre: nombrePropio(d.nombre) });
 }
 
-function fijarUbicacion(punto, zoom) {
+function fijarUbicacion(punto, zoom, origen) {
+  estado.turnoUbicacion = (estado.turnoUbicacion ?? 0) + 1;
   estado.ubicacion = punto;
+  estado.origen = origen;
   for (const [clave, m] of medidas) if (!m) medidas.delete(clave);   // reintentar las que fallaron
   if (zoom) estado.mapa.setView(punto, zoom, { animate: false });   // sin animar: Safari ignora el encuadre si llega a mitad de otra animación
   estado.encuadrar = true;          // al cambiar de lugar, el mapa muestra tu punto y el Top 3
   actualizar();
+}
+
+const PRECISION_BUENA_M = 150;
+
+/** Dice desde dónde se calcula: si el punto está mal, todos los tiempos salen mal. */
+function pintarOrigen() {
+  const caja = $("origen"), o = estado.origen;
+  caja.hidden = !o;
+  if (!o) return;
+  const margen = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`);
+  const dudoso = o.tipo === "distrito" || (o.tipo === "equipo" && o.precision > PRECISION_BUENA_M);
+  caja.classList.toggle("dudoso", dudoso);
+  caja.textContent = {
+    equipo: dudoso
+      ? `⚠️ Tu equipo solo sabe dónde estás con un margen de ${margen(o.precision)}. Arrastra el pin azul a tu sitio exacto.`
+      : `📍 Calculado desde donde está el pin azul (margen ${margen(o.precision)}). Si no es tu sitio, arrástralo.`,
+    distrito: `⚠️ Calculado desde el centro de ${o.nombre}, no desde tu sitio. Arrastra el pin azul adonde estás.`,
+    mapa: "📍 Calculado desde el punto que marcaste en el mapa. Si no es tu sitio, arrastra el pin azul.",
+  }[o.tipo];
+}
+
+/** Pin grande de salida; se puede arrastrar para corregirlo. */
+function pinOrigen() {
+  const pin = L.marker(estado.ubicacion, {
+    pane: "origen", draggable: true, autoPan: true, title: "Arrástrame a tu sitio exacto",
+    icon: L.divIcon({ className: "", html: '<div class="pin-origen">📍 Estás aquí</div>', iconSize: [110, 34], iconAnchor: [55, 42] }),
+  });
+  pin.on("dragend", () => {
+    const { lat, lng } = pin.getLatLng();
+    $("distrito").value = "";
+    fijarUbicacion([lat, lng], undefined, { tipo: "mapa" });
+  });
+  return pin;
 }
 
 // ---------- Zona y colores ----------
@@ -377,6 +430,7 @@ function actualizar() {
   estado.rutas.clearLayers();
   estado.rutaElegida.clearLayers();
   estado.puntosEtiqueta = [];
+  vaciarCajaRutas();
   estado.turnoRutas = (estado.turnoRutas ?? 0) + 1;     // invalida rutas que aún estén cargando
   estado.capasUsuario.forEach((c) => c.remove());
   estado.capasUsuario = [];
@@ -399,6 +453,7 @@ function actualizar() {
     });
 
   const hayUbicacion = Boolean(estado.ubicacion);
+  pintarOrigen();
   $("explicacion").hidden = $("leyenda").hidden = $("filtros").hidden = !hayUbicacion;
   $("hero").hidden = $("podio").hidden = $("todos").hidden = $("como").hidden = !hayUbicacion;
 
@@ -413,7 +468,8 @@ function actualizar() {
   estado.capasUsuario.push(
     L.circle(estado.ubicacion, { radius: radio * 1000, color: COLOR.neutro, weight: 1, fillOpacity: 0.05 }).addTo(estado.mapa),
     L.circleMarker(estado.ubicacion, { radius: 8, color: "#fff", weight: 2, fillColor: COLOR.neutro, fillOpacity: 1 })
-      .addTo(estado.mapa).bindTooltip("Estás aquí")
+      .addTo(estado.mapa),
+    pinOrigen().addTo(estado.mapa)
   );
 
   // El radio se mide en línea recta (el círculo del mapa); el ahorro, con km por calles.
@@ -492,7 +548,10 @@ function actualizar() {
     const puntos = [estado.ubicacion, ...visibles.slice(0, 3).map((g) => [g.lat, g.lon])];
     const chico = window.matchMedia("(max-width: 760px), (max-height: 500px)").matches;   // en celular: más aire y menos zoom para que quepan las etiquetas
     estado.mapa.invalidateSize();   // el alto del mapa cambia con la barra de Safari
-    estado.mapa.fitBounds(puntos, { padding: chico ? [90, 45] : [50, 50], maxZoom: chico ? 15 : 16, animate: false });
+    estado.mapa.fitBounds(puntos, {                  // abajo queda sitio para el cuadro de tiempos
+      paddingTopLeft: chico ? [60, 60] : [50, 60], paddingBottomRight: chico ? [60, 110] : [50, 50],
+      maxZoom: chico ? 15 : 16, animate: false,
+    });
     estado.encuadrar = false;
   }
   dibujarRutas(visibles.slice(0, 3));
@@ -530,19 +589,22 @@ function pintarHero(g, filtro) {
   hero.innerHTML = `
     <div class="hero-etq"></div>
     <div class="hero-nombre"></div>
+    <div class="hero-tiempo">🚗 <b></b> <span></span></div>
     <div class="hero-precio"><b>${soles(g.precioFinal)}</b> <small>precio final por ${u.sing}</small></div>
     <div class="ahorro ${clase}"></div>
     <div class="detalle hero-det"></div>
     <div class="fila hero-acc">
       <a class="llegar" target="_blank" rel="noopener"
-         href="https://www.google.com/maps/dir/?api=1&destination=${g.lat},${g.lon}">Abrir Google Maps ↗</a>
+         href="https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${g.lat},${g.lon}">Abrir Google Maps ↗</a>
       <button type="button" class="btn-simular btn-ruta">🗺️ Ver ruta aquí</button>
     </div>`;
   hero.querySelector(".hero-etq").textContent = filtro === "todos" ? (g.color === "verde" ? "👍 Anda acá, este te conviene" : "Tu mejor opción por aquí") : `Mejor entre los ${NOMBRE_GRUPO[filtro]}`;
   hero.querySelector(".hero-nombre").textContent = g.nombre;
   hero.querySelector(".ahorro").textContent = clase === "positivo" ? `${ahorro} frente al más cercano` : ahorro;
-  hero.querySelector(".hero-det").textContent =
-    `≈ ${g.km.toFixed(1)} km · ~${Math.round(g.minIdaVuelta / 2)} min de ida · ${soles(g.precio)} en el surtidor · ${nombrePropio(g.distrito)}`;
+  const aprox = g.minLibre === undefined ? "≈ " : "";
+  hero.querySelector(".hero-tiempo b").textContent = `${aprox}${Math.round(g.minIdaVuelta / 2)} min`;
+  hero.querySelector(".hero-tiempo span").textContent = `en auto, solo ida · ${aprox}${g.km.toFixed(1)} km`;
+  hero.querySelector(".hero-det").textContent = `${soles(g.precio)} en el surtidor · ${nombrePropio(g.distrito)}`;
   conectarRuta(hero.querySelector(".btn-ruta"), g, "🗺️ Ver ruta aquí");
 }
 
@@ -553,7 +615,7 @@ function filaPodio(g) {
     <span class="podio-txt"><b class="podio-nombre"></b><small class="podio-det"></small></span>
     <span class="podio-precio"><b>${soles(g.precioFinal)}</b><small>final</small></span>`;
   li.querySelector(".podio-nombre").textContent = g.nombre;
-  li.querySelector(".podio-det").textContent = `${g.km.toFixed(1)} km · ~${Math.round(g.minIdaVuelta / 2)} min`;
+  li.querySelector(".podio-det").textContent = `🚗 ${Math.round(g.minIdaVuelta / 2)} min en auto · ${g.km.toFixed(1)} km`;
   li.addEventListener("click", () => {
     estado.mapa.setView([g.lat, g.lon], 16, { animate: false });
     estado.marcas[g.id]?.openPopup();
@@ -591,7 +653,7 @@ function tarjeta(g) {
     <div class="fila" style="margin-top:6px">
       <span class="ahorro ${clase}">${ahorro}</span>
       <a class="llegar" target="_blank" rel="noopener"
-         href="https://www.google.com/maps/dir/?api=1&destination=${g.lat},${g.lon}">Abrir Google Maps ↗</a>
+         href="https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${g.lat},${g.lon}">Abrir Google Maps ↗</a>
     </div>
     <div style="margin-top:6px">
       <button type="button" class="btn-simular btn-ruta">🗺️ Ver ruta aquí</button>
@@ -725,13 +787,28 @@ function filaRuta(ruta, g, icono) {
   const km = ruta.distance / 1000;
   const c = costear(g.precio, km, ruta.duration / 60);
   return `<div class="ruta-fila"><span class="ruta-ic">${icono}</span>` +
-         `<b>${Math.round(c.minIdaVuelta / 2)} min</b><small>${km.toFixed(1)} km</small>` +
-         `<b class="ruta-costo">${soles(c.total - c.surtidor)}</b></div>`;
+         `<b class="ruta-min">🚗 ${Math.round(c.minIdaVuelta / 2)} min</b>` +
+         `<small>${km.toFixed(1)} km<span class="ruta-gasto"> · gasto ${soles(c.total - c.surtidor)}</span></small></div>`;
 }
 
+/** Pone la etiqueta sobre la ruta; si ahí taparía tu pin o los precios, va a la esquina del mapa. */
 function etiquetar(coords, html, capa = estado.rutas) {
+  const filas = html.split('class="ruta-fila"').length - 1, extras = html.split("<br>").length - 1;
+  const sitio = puntoParaEtiqueta(coords, 310, 34 + 40 * filas + 20 * extras);
+  if (!sitio) {
+    const caja = estado.cajaRutas.getContainer();
+    caja.insertAdjacentHTML("beforeend", `<div class="ruta-etq">${html}</div>`);
+    caja.hidden = false;
+    return;
+  }
   L.tooltip({ permanent: true, direction: "center", className: "ruta-etq", interactive: true })
-    .setLatLng(puntoParaEtiqueta(coords)).setContent(html).addTo(capa);
+    .setLatLng(sitio).setContent(html).addTo(capa);
+}
+
+function vaciarCajaRutas() {
+  const caja = estado.cajaRutas.getContainer();
+  caja.innerHTML = "";
+  caja.hidden = true;
 }
 
 /** Ruta elegida por el usuario hasta CUALQUIER grifo (verde, ámbar o rojo), con su costo
@@ -739,6 +816,7 @@ function etiquetar(coords, html, capa = estado.rutas) {
 async function verRuta(g) {
   const ruta = await pedirRuta(g);
   estado.rutaElegida.clearLayers();
+  vaciarCajaRutas();
   const coords = trazarRuta(ruta, g, colorRuta(g), estado.rutaElegida);
   const c = costear(g.precio, ruta.distance / 1000, ruta.duration / 60);
   const mejor = Object.values(estado.calculo).find((x) => x.medalla === MEDALLAS[0]);
@@ -763,36 +841,31 @@ function solapamiento(a, b) {
   return cerca / B.length;
 }
 
-/** Punto a mitad de la ruta para la etiqueta. Si choca con otra etiqueta o con un precio
- *  del mapa, prueba un poco antes o después a lo largo de la misma ruta. */
-function puntoParaEtiqueta(coords) {
+/** Punto de la ruta donde la etiqueta (de `ancho` × `alto` px) no tapa tu pin, los precios ni
+ *  otra etiqueta, ni se sale del mapa. Prefiere la mitad de la ruta. null si no hay ninguno. */
+function puntoParaEtiqueta(coords, ancho, alto) {
   const mapa = estado.mapa;
   const px = (ll) => mapa.latLngToContainerPoint(ll);
   const tam = mapa.getSize();
-  // Una etiqueta corta mide ~230 × 36 px; un precio del mapa, ~80 × 24 px.
-  const etiquetas = estado.puntosEtiqueta.map(px);
-  const precios = Object.values(estado.marcas)
-    .filter((m) => m.options.icon?.options.html).map((m) => px(m.getLatLng()));
-  // Puntaje de un candidato: distancia (en px) al estorbo más cercano, normalizada por el tamaño del estorbo.
-  // ≥ 1 significa que no se toca con nada.
-  const holgura = (p) => {
-    let peor = Infinity;
-    for (const o of etiquetas) peor = Math.min(peor, Math.max(Math.abs(o.x - p.x) / 260, Math.abs(o.y - p.y) / 90));
-    for (const o of precios) peor = Math.min(peor, Math.max(Math.abs(o.x - p.x) / 120, Math.abs(o.y - p.y) / 30));
-    // Que la etiqueta no se salga del mapa.
-    if (p.x < 115 || p.x > tam.x - 115 || p.y < 24 || p.y > tam.y - 24) peor = Math.min(peor, 0.5);
-    return peor;
-  };
-  let mejor = null, mejorPuntaje = -1;
+  const yo = px(estado.ubicacion);
+  const estorbos = [
+    { x: yo.x, y: yo.y - 17, w: 120, h: 62 },                     // tu pin y tu punto
+    ...estado.puntosEtiqueta.map((e) => ({ ...px(e.ll), w: e.ancho, h: e.alto })),
+    ...Object.values(estado.marcas).filter((m) => m.options.icon?.options.html)
+      .map((m) => ({ ...px(m.getLatLng()), w: m.options.icon.options.iconSize[0], h: m.options.icon.options.iconSize[1] })),
+  ];
+  const libre = (p) =>
+    p.x >= ancho / 2 && p.x <= tam.x - ancho / 2 && p.y >= alto / 2 && p.y <= tam.y - alto / 2 &&
+    estorbos.every((o) => Math.abs(o.x - p.x) >= (o.w + ancho) / 2 || Math.abs(o.y - p.y) >= (o.h + alto) / 2);
   const fracciones = Array.from({ length: 15 }, (_, i) => 0.15 + i * 0.05).sort((x, y) => Math.abs(x - 0.5) - Math.abs(y - 0.5));
   for (const f of fracciones) {
     const ll = L.latLng(coords[Math.min(coords.length - 1, Math.floor(coords.length * f))]);
-    const puntaje = holgura(px(ll)) - Math.abs(f - 0.5) * 0.05;   // a igualdad, prefiere el centro de la ruta
-    if (puntaje > mejorPuntaje) { mejorPuntaje = puntaje; mejor = ll; }
-    if (puntaje >= 1) break;
+    if (libre(px(ll))) {
+      estado.puntosEtiqueta.push({ ll, ancho, alto });
+      return ll;
+    }
   }
-  estado.puntosEtiqueta.push(mejor);
-  return mejor;
+  return null;
 }
 
 /** Rutas del Top 3 visible, una tras otra (respeta el servidor gratuito). */
@@ -819,7 +892,7 @@ async function dibujarRutas(grifos) {
   if (unir) grupos.splice(0, grupos.length, items);
   for (const gr of grupos) {
     const filas = gr.map((it) => filaRuta(it.ruta, it.g, it.icono));
-    const titulo = gr.length > 1 ? `<div class="ruta-titulo">${unir ? "Cuánto te cuesta ir:" : `Mismo camino para ${gr.length} grifos:`}</div>` : "";
+    const titulo = `<div class="ruta-titulo">${gr.length > 1 && !unir ? `En auto · mismo camino (${gr.length})` : "En auto, solo ida"}</div>`;
     etiquetar(gr[0].coords, titulo + filas.join(""));
   }
 }
@@ -910,7 +983,7 @@ function globo(g) {
   act.textContent = `🗓️ Última actualización de este grifo: ${fechaCorta(ultima)}`;
   const ir = Object.assign(document.createElement("a"), {
     className: "llegar globo-ir", target: "_blank", rel: "noopener", textContent: "Abrir Google Maps ↗",
-    href: `https://www.google.com/maps/dir/?api=1&destination=${g.lat},${g.lon}`,
+    href: `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${g.lat},${g.lon}`,
   });
   div.append(titulo, sub, act, ir);
 
@@ -972,7 +1045,7 @@ function globo(g) {
   dir.textContent = g.direccion;
   const a = Object.assign(document.createElement("a"), {
     className: "llegar", target: "_blank", rel: "noopener", textContent: "Abrir Google Maps ↗",
-    href: `https://www.google.com/maps/dir/?api=1&destination=${g.lat},${g.lon}`,
+    href: `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${g.lat},${g.lon}`,
   });
   pie.append(dir);
   div.append(pie);

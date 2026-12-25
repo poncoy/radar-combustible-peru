@@ -76,3 +76,8 @@ Formato corto de ADR: contexto → decisión → consecuencia. Fecha entre paré
 - **Contexto:** en la calle, un grifo estimado a 3.2 km y 11 min estaba a 5.8 km y 37 min (Waze, 8 p. m.).
 - **Decisión:** la web mide con OSRM (servicio de tablas) la ruta a cada grifo del radio y aplica el modelo de tráfico por franja horaria del agente. El factor de rodeo (D8) queda solo como respaldo, avisando.
 - **Consecuencia:** la ubicación se envía a OSRM al calcular. El tiempo sigue siendo típico, no en vivo. La gasolina y el gasohol del mismo tipo (regular o premium) se muestran como uno solo, con el precio más reciente. El chat usa la misma regla y también mide la ruta real desde el centro del distrito.
+
+## D16. El punto de salida siempre a la vista y corregible (2026-12-24)
+- **Contexto:** la web mostraba tiempos desde un punto que no era el del usuario, sin decir desde dónde calculaba: el equipo puede errar cientos de metros o kilómetros, y un toque en el mapa movía el punto sin avisar.
+- **Decisión:** se pide la ubicación de alta precisión; se muestra el margen de error; el punto es un pin grande y arrastrable; cerrar un globo ya no lo mueve. Los tiempos dicen «en auto» y, si no caben sobre la ruta sin tapar, van a una esquina del mapa.
+- **Consecuencia:** no se puede garantizar que el equipo dé la posición correcta; la corrección queda en manos del usuario.
