@@ -25,3 +25,6 @@ web/data/
 
 # Configuración local de Claude Code
 .claude/
+
+# Clave de TomTom para probar en local (en GitHub la pone el workflow desde un secreto)
+web/clave.js

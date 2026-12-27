@@ -7,16 +7,12 @@
 La web mide con OSRM (OpenStreetMap) la ruta por calles hasta cada grifo del radio. Si el servicio no
 responde, estima la distancia con el factor de rodeo de abajo y lo avisa en pantalla.
 
-El tiempo de ida es `base + factor × minutos de OSRM` (OSRM no conoce el tráfico):
+El tiempo de ida sale de TomTom con el tráfico de ese momento, solo para los grifos candidatos
+(cada consulta se guarda 5 minutos). Si TomTom no responde o no hay clave, la web no muestra minutos ni
+cobra tu tiempo: muestra los kilómetros y el enlace a Google Maps.
 
-| Franja | Horas | Base (min) | Factor | Error mediano |
-|---|---|---|---|---|
-| Hora punta | 7–10 y 17–21 | 8.5 | 2.38 | 18 % |
-| De día | 6–7, 10–17 y 21–22 | 6.1 | 2.05 | 11 % |
-| De noche | 22–6 | 7.6 | 1.26 | 13 % |
-
-Ajustado con 10 rutas de Lima contra Google Maps (`agente/evaluacion/calibracion_trafico.json`); la base
-se reduce en proporción en rutas de menos de 5.6 min sin tráfico. Es tráfico típico, no en vivo.
+Para ordenar parejo a los grifos no consultados se les aplica la demora mediana de los consultados;
+ese número no se muestra como tiempo de viaje. El chat (Juan) todavía usa un tiempo estimado.
 
 ### Respaldo: factor de rodeo calibrado
 

@@ -47,6 +47,12 @@ jobs:
       - name: Exportar gold a JSON
         run: python -m src.publish
 
+      # La clave queda visible en el navegador: es la del plan gratis, sin tarjeta.
+      - name: Clave de TomTom (tráfico en vivo)
+        env:
+          TOMTOM_KEY: ${{ secrets.TOMTOM_KEY }}
+        run: printf 'window.TOMTOM_KEY = "%s";\n' "$TOMTOM_KEY" > web/clave.js
+
       - name: Versionar archivos (evita que el navegador use una copia vieja)
         run: sed -i "s/__VERSION__/${GITHUB_SHA::7}/g" web/index.html
 

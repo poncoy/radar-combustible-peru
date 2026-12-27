@@ -62,14 +62,6 @@
             <option value="20" data-corto="+10 años">Más de 10 años (~20% más, estimado)</option>
           </select>
         </label>
-        <label>¿A qué hora vas a ir?
-          <select id="hora">
-            <option value="ahora" data-corto="hora de ahora" selected>Ahora mismo (según la hora)</option>
-            <option value="punta" data-corto="hora punta">Hora punta (7–10 h y 17–21 h)</option>
-            <option value="dia" data-corto="de día">De día, fuera de hora punta</option>
-            <option value="noche" data-corto="de noche">De noche (22–6 h)</option>
-          </select>
-        </label>
         <label>Mantenimiento y llantas por km (S/)
           <input id="desgaste" type="number" min="0" step="0.05" inputmode="decimal" value="0.10">
         </label>
@@ -92,8 +84,8 @@
           Según el motor, el GLP va de 22 a 27 km/galón.
           <b>GNV, 10 km/m³:</b> la misma tabla del Minem (1 galón de gasolina = 3.1 m³ de GNV) da 30 ÷ 3.1 ≈ 10.
           Son valores de referencia: lo mejor es poner el rendimiento real de tu auto.</p>
-        <p class="ayuda">De dónde salen estos valores: el tiempo con tráfico se ajustó con 10 rutas de Lima
-          contra Google Maps (error típico de 11 a 18 %); el promedio de Lima (17 km/h) es del TomTom Traffic
+        <p class="ayuda">De dónde salen estos valores: el tiempo de viaje es el tráfico de ahora según TomTom;
+          el promedio de Lima (17 km/h) es del TomTom Traffic
           Index 2025; mantenimiento de autos de
           taxi por aplicativo en Lima: S/ 200–400 al mes con ~4,000–5,000 km (≈ S/ 0.05–0.10 por km);
           S/ 11 por hora ≈ ingreso promedio en Lima 2025 (INEI: S/ 2,291 al mes). La antigüedad es una
@@ -127,7 +119,7 @@
             Ordenados por <b>precio final</b>, como un buscador de vuelos con todo incluido:
             precio del surtidor + combustible para ir y volver + tu tiempo, por galón (o m³).
             Las distancias son <b>por calles</b>, medidas con rutas de OpenStreetMap. El tiempo usa el tráfico
-            <b>típico</b> de Lima según la hora, no el tráfico en vivo: confírmalo en Waze o Google Maps.
+            <b>de ahora</b> (TomTom); si no hay dato, no se muestra ni se cobra.
           </p>
           <p class="leyenda" id="leyenda" hidden>
             🥇🥈🥉 = los 3 que más te convienen. <b>El número en cada precio es su puesto</b>:
@@ -194,6 +186,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="clave.js?v=__VERSION__"></script>
   <script src="app.js?v=__VERSION__"></script>
 </body>
 </html>

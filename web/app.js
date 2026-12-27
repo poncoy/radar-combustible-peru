@@ -56,21 +56,19 @@ function kmPorCalles(kmRecta) {
   return kmRecta * t.factor;
 }
 
-// Velocidad sin tráfico medida con 436 rutas reales (analisis/factor_rodeo.py).
-function velocidadLibre() { return estado.datos?.meta.factor_rodeo?.velocidad_sin_trafico_kmh ?? 39; }
 
-/** Costo total de cargar en un grifo a `km` (por calles, solo ida) de ti. `minLibre` son los
- *  minutos de ida sin tráfico según OSRM; si no se midieron, se estiman con la velocidad libre. */
-function costear(precio, km, minLibre) {
-  const { cantidad, rendimiento, valorHora, desgasteKm, extraAntiguedad, escenario } = estado.params;
+/** Costo total de cargar en un grifo a `km` (por calles, solo ida) de ti. `minIda` son los
+ *  minutos de ida CON tráfico de ahora (TomTom); null si no hay dato: entonces no se cobra tiempo. */
+function costear(precio, km, minIda) {
+  const { cantidad, rendimiento, valorHora, desgasteKm, extraAntiguedad } = estado.params;
   const kmIdaVuelta = 2 * km;
   const surtidor = precio * cantidad;
   // Consumo real = consumo declarado × (1 + extra por antigüedad) × (1 + extra por tráfico)
-  // El rendimiento "en Lima" ya incluye el tráfico promedio (17.2 km/h). Si vas a una hora más
-  // lenta, los minutos de más los pasas casi detenido: se suma el consumo en ralentí.
-  const minIdaVuelta = 2 * minutosConTrafico(minLibre ?? (km / velocidadLibre()) * 60, escenario.franja);
+  // El rendimiento "en Lima" ya incluye el tráfico promedio (17.2 km/h). Si hoy vas más lento,
+  // los minutos de más los pasas casi detenido: se suma el consumo en ralentí.
+  const minIdaVuelta = 2 * (minIda ?? 0);
   const minPromedio = (kmIdaVuelta / KMH_PROMEDIO) * 60;
-  const minAtascado = Math.max(0, minIdaVuelta - minPromedio);
+  const minAtascado = minIda == null ? 0 : Math.max(0, minIdaVuelta - minPromedio);
   const ralenti = unidadActual().ralenti * (minAtascado / 60);
   const factorConsumo = 1 + extraAntiguedad / 100;
   const galonesViaje = (kmIdaVuelta / rendimiento + ralenti) * factorConsumo;
@@ -82,33 +80,58 @@ function costear(precio, km, minLibre) {
            minIdaVuelta, tiempo, total, precioFinal: total / cantidad };
 }
 
-// Tiempo con tráfico = base + factor × minutos de OSRM (que es sin tráfico). Mismo modelo y
-// valores que el agente (agente/rutas.py), ajustados con 10 rutas de Lima contra Google Maps
-// (agente/evaluacion/calibracion_trafico.json). Es tráfico típico, no en vivo.
-const TRAFICO = { punta: [8.5, 2.38], dia: [6.1, 2.05], noche: [7.6, 1.26] };   // [base, factor]
-const RUTA_MAS_CORTA_MEDIDA = 5.6;   // minutos sin tráfico; por debajo, la base se reduce en proporción
 const KMH_PROMEDIO = 17.2;           // TomTom 2025; el rendimiento «en Lima» ya incluye este tráfico
-const NOMBRE_FRANJA = { punta: "En hora punta", dia: "De día", noche: "De noche" };
 
-function minutosConTrafico(minLibre, franja) {
-  const [base, factor] = TRAFICO[franja];
-  return base * Math.min(1, minLibre / RUTA_MAS_CORTA_MEDIDA) + factor * minLibre;
+// ---------- Tráfico en vivo (TomTom) ----------
+
+const VIGENCIA_TRAFICO_MS = 5 * 60 * 1000;
+const CANDIDATOS_VIVOS = 6;          // cuántos grifos se consultan en la primera pasada
+const vivos = new Map();             // "origen>id" → {t, km, min, coords} o {t, fallo: true}
+const pidiendoVivo = new Map();
+
+/** La clave está en clave.js (no se versiona). Sin clave no hay minutos: solo kilómetros. */
+const claveTomTom = () => window.TOMTOM_KEY || "";
+
+function vivoDe(g) {
+  const v = vivos.get(claveRuta(g));
+  return v && Date.now() - v.t < VIGENCIA_TRAFICO_MS && !v.fallo ? v : null;
 }
 
-function franjaDeHora(hora) {
-  if ((hora >= 7 && hora < 10) || (hora >= 17 && hora < 21)) return "punta";
-  return hora >= 22 || hora < 6 ? "noche" : "dia";
-}
+const sinConsultar = (g) => {
+  const v = vivos.get(claveRuta(g));
+  return !v || Date.now() - v.t >= VIGENCIA_TRAFICO_MS;
+};
 
-/** Franja elegida en el formulario; «ahora» usa la hora actual de Lima. */
-function escenarioElegido() {
-  let franja = $("hora").value;
-  if (franja === "ahora") {
-    const hora = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: "America/Lima" });
-    franja = franjaDeHora(Number(hora.format(new Date())));
+/** Km, minutos con el tráfico de ahora y trazo de la ruta hasta un grifo. */
+function pedirVivo(g) {
+  if (!claveTomTom() || !sinConsultar(g)) return Promise.resolve(vivoDe(g));
+  const clave = claveRuta(g);
+  if (!pidiendoVivo.has(clave)) {
+    const [la0, lo0] = estado.ubicacion;
+    const url = `https://api.tomtom.com/routing/1/calculateRoute/${la0},${lo0}:${g.lat},${g.lon}/json` +
+                `?traffic=true&travelMode=car&key=${encodeURIComponent(claveTomTom())}`;
+    pidiendoVivo.set(clave, fetch(url, { signal: AbortSignal.timeout(8000) })
+      .then((r) => { if (!r.ok) throw new Error(`TomTom ${r.status}`); return r.json(); })
+      .then((j) => {
+        const ruta = j.routes[0];
+        vivos.set(clave, {
+          t: Date.now(), km: ruta.summary.lengthInMeters / 1000, min: ruta.summary.travelTimeInSeconds / 60,
+          coords: ruta.legs.flatMap((l) => l.points.map((p) => [p.longitude, p.latitude])),
+        });
+      })
+      .catch(() => vivos.set(clave, { t: Date.now(), fallo: true }))
+      .finally(() => pidiendoVivo.delete(clave)));
   }
-  return { franja, nombre: NOMBRE_FRANJA[franja] };
+  return pidiendoVivo.get(clave).then(() => vivoDe(g));
 }
+
+async function medirVivos(grifos) {
+  const turno = estado.turnoRutas;
+  for (const g of grifos) await pedirVivo(g);       // de uno en uno: respeta el límite del plan gratis
+  if (turno === estado.turnoRutas) actualizar();
+}
+
+const mediana = (xs) => { const o = [...xs].sort((a, b) => a - b); return o[Math.floor(o.length / 2)]; };
 
 
 /** Semáforo por tercios de precio entre los grifos con precio vigente de la zona. */
@@ -190,7 +213,7 @@ async function iniciar() {
   // Al cambiar combustible o distancia, el mapa se acomoda para mostrar el nuevo Top 3.
   $("producto").addEventListener("change", () => { ajustarUnidad(); estado.encuadrar = true; actualizar(); });
   $("radio").addEventListener("change", () => { estado.encuadrar = true; actualizar(); });
-  for (const id of ["cantidad", "rendimiento", "valor-hora", "desgaste", "antiguedad", "hora"]) $(id).addEventListener("input", () => { resumirAuto(); actualizar(); });
+  for (const id of ["cantidad", "rendimiento", "valor-hora", "desgaste", "antiguedad"]) $(id).addEventListener("input", () => { resumirAuto(); actualizar(); });
   $("ubicarme").addEventListener("click", pedirUbicacion);
   $("distrito").addEventListener("change", elegirDistrito);
   for (const b of document.querySelectorAll("#filtros button")) {
@@ -273,9 +296,9 @@ function ajustarUnidad() {
 
 function resumirAuto() {
   const u = unidadActual();
-  const ant = $("antiguedad").selectedOptions[0].dataset.corto, hora = $("hora").selectedOptions[0].dataset.corto;
+  const ant = $("antiguedad").selectedOptions[0].dataset.corto;
   $("resumen-auto").textContent =
-    `· ${$("cantidad").value} ${u.plural} · ${$("rendimiento").value} km por ${u.sing} · auto ${ant} · ${hora} (cambiar)`;
+    `· ${$("cantidad").value} ${u.plural} · ${$("rendimiento").value} km por ${u.sing} · auto ${ant} (cambiar)`;
 }
 
 // ---------- Ubicación ----------
@@ -423,7 +446,6 @@ function actualizar() {
   const valorHora = Math.max(0, Number($("valor-hora").value) || 0);
   const desgasteKm = Math.max(0, Number($("desgaste").value) || 0);
   const extraAntiguedad = Number($("antiguedad").value);       // % de consumo extra
-  const escenario = escenarioElegido();
   const diasAntiguo = estado.datos.meta.dias_precio_antiguo;
 
   estado.capa.clearLayers();
@@ -509,8 +531,28 @@ function actualizar() {
 
   // PRECIO FINAL (como un buscador de vuelos con impuestos incluidos):
   // surtidor + combustible para ir y volver + tu tiempo de ida y vuelta, por galón/m³.
-  estado.params = { cantidad, rendimiento, valorHora, desgasteKm, extraAntiguedad, escenario };
-  for (const g of cerca) Object.assign(g, costear(g.precio, g.km, g.minLibre));
+  estado.params = { cantidad, rendimiento, valorHora, desgasteKm, extraAntiguedad };
+  // Tráfico en vivo: primero los candidatos más baratos y el más cercano.
+  if (claveTomTom()) {
+    for (const g of cerca) g.sinTiempo = costear(g.precio, g.km, null).precioFinal;
+    const candidatos = [...vigentes].sort((a, b) => a.sinTiempo - b.sinTiempo).slice(0, CANDIDATOS_VIVOS);
+    const pendientes = [...new Set([referencia, ...candidatos])].filter(sinConsultar);
+    if (pendientes.length) return esperarTrafico(pendientes);
+  }
+  for (const g of cerca) {
+    const v = vivoDe(g);
+    g.minVivo = v ? v.min : null;
+    if (v) g.km = v.km;
+  }
+  // A los grifos no consultados se les supone la misma demora que a los medidos. Solo sirve para
+  // ordenarlos parejo: ese número nunca se muestra como tiempo de viaje.
+  const demoras = cerca.filter((g) => g.minVivo != null && g.minLibre > 0.5).map((g) => g.minVivo / g.minLibre);
+  const demora = demoras.length ? mediana(demoras) : null;
+  for (const g of cerca) {
+    const min = g.minVivo ?? (demora != null && g.minLibre != null ? demora * g.minLibre : null);
+    Object.assign(g, costear(g.precio, g.km, min));
+    g.minUsado = min;
+  }
   for (const g of cerca) {
     g.ahorro = referencia.total - g.total;
     g.esReferencia = g.id === referencia.id;
@@ -525,6 +567,9 @@ function actualizar() {
 
   // Top 3: los que más te convienen (ahorro neto, ya descontando el desvío), con precio vigente.
   cerca.filter((g) => !g.antiguo).slice(0, 3).forEach((g, i) => { g.medalla = MEDALLAS[i]; });
+  // Si entró al Top 3 un grifo sin consultar, se consulta y se vuelve a ordenar.
+  const porMedir = claveTomTom() ? cerca.filter((g) => g.medalla && sinConsultar(g)) : [];
+  if (porMedir.length) return esperarTrafico(porMedir);
   // Puesto de cada grifo (1 = el que más conviene) y puesto dentro de su color.
   const porColor = {};
   cerca.forEach((g, i) => {
@@ -543,7 +588,7 @@ function actualizar() {
   }
   for (const b of document.querySelectorAll(".filtros-mapa button")) b.classList.toggle("activo", b.dataset.f === filtro);
   const visibles = filtro === "todos" ? cerca : cerca.filter((g) => g.color === filtro);
-  for (const g of visibles) marcarPrecio(g);
+  marcarGrupos(visibles);
   if (estado.encuadrar) {
     const puntos = [estado.ubicacion, ...visibles.slice(0, 3).map((g) => [g.lat, g.lon])];
     const chico = window.matchMedia("(max-width: 760px), (max-height: 500px)").matches;   // en celular: más aire y menos zoom para que quepan las etiquetas
@@ -555,9 +600,10 @@ function actualizar() {
     estado.encuadrar = false;
   }
   dibujarRutas(visibles.slice(0, 3));
-  const estimados = cerca.filter((g) => g.minLibre === undefined).length;
+  const estimados = cerca.filter((g) => g.minLibre === undefined && g.minVivo == null).length;
   $("estado").textContent = `${cerca.length} grifos a menos de ${radio} km, con ${productoActual().nombre}.` +
-    (estimados ? ` ⚠️ En ${estimados} no pude medir la ruta: distancia y tiempo son aproximados.` : "");
+    (estimados ? ` ⚠️ En ${estimados} no pude medir la ruta: la distancia es aproximada.` : "") +
+    (demora == null ? " Sin tráfico en vivo ahora: no muestro minutos ni cobro tu tiempo. Míralo en Google Maps." : "");
   pintarHero(visibles[0], filtro);
   $("hero").hidden = !visibles.length;
   $("podio").hidden = visibles.length < 2;
@@ -570,6 +616,13 @@ function actualizar() {
     : `Mostrando solo los ${NOMBRE_GRUPO[filtro]}: ${mostrados} de ${visibles.length}${visibles.length > mostrados ? " (los más convenientes)" : ""}. Los demás colores están ocultos en la lista y el mapa.`;
   if (!visibles.length) $("lista").innerHTML = `<li>No hay grifos ${NOMBRE_GRUPO[filtro]} a menos de ${radio} km.</li>`;
   for (const g of visibles.slice(0, MAX_LISTA)) $("lista").append(tarjeta(g));
+}
+
+function esperarTrafico(grifos) {
+  $("estado").textContent = "Consultando el tráfico de ahora…";
+  $("explicacion").hidden = $("leyenda").hidden = $("filtros").hidden = true;
+  $("hero").hidden = $("podio").hidden = $("todos").hidden = $("como").hidden = true;
+  medirVivos(grifos);
 }
 
 /** Texto y clase del ahorro neto de un grifo ya calculado. */
@@ -601,9 +654,11 @@ function pintarHero(g, filtro) {
   hero.querySelector(".hero-etq").textContent = filtro === "todos" ? (g.color === "verde" ? "👍 Anda acá, este te conviene" : "Tu mejor opción por aquí") : `Mejor entre los ${NOMBRE_GRUPO[filtro]}`;
   hero.querySelector(".hero-nombre").textContent = g.nombre;
   hero.querySelector(".ahorro").textContent = clase === "positivo" ? `${ahorro} frente al más cercano` : ahorro;
-  const aprox = g.minLibre === undefined ? "≈ " : "";
-  hero.querySelector(".hero-tiempo b").textContent = `${aprox}${Math.round(g.minIdaVuelta / 2)} min`;
-  hero.querySelector(".hero-tiempo span").textContent = `en auto, solo ida · ${aprox}${g.km.toFixed(1)} km`;
+  const conTiempo = g.minVivo != null;
+  hero.querySelector(".hero-tiempo b").textContent = conTiempo ? `${Math.round(g.minVivo)} min` : `${g.km.toFixed(1)} km`;
+  hero.querySelector(".hero-tiempo span").textContent = conTiempo
+    ? `en auto con el tráfico de ahora, solo ida · ${g.km.toFixed(1)} km`
+    : "en auto, solo ida · el tiempo, míralo en Google Maps";
   hero.querySelector(".hero-det").textContent = `${soles(g.precio)} en el surtidor · ${nombrePropio(g.distrito)}`;
   conectarRuta(hero.querySelector(".btn-ruta"), g, "🗺️ Ver ruta aquí");
 }
@@ -615,7 +670,7 @@ function filaPodio(g) {
     <span class="podio-txt"><b class="podio-nombre"></b><small class="podio-det"></small></span>
     <span class="podio-precio"><b>${soles(g.precioFinal)}</b><small>final</small></span>`;
   li.querySelector(".podio-nombre").textContent = g.nombre;
-  li.querySelector(".podio-det").textContent = `🚗 ${Math.round(g.minIdaVuelta / 2)} min en auto · ${g.km.toFixed(1)} km`;
+  li.querySelector(".podio-det").textContent = `🚗 ${g.minVivo != null ? `${Math.round(g.minVivo)} min en auto · ` : ""}${g.km.toFixed(1)} km`;
   li.addEventListener("click", () => {
     estado.mapa.setView([g.lat, g.lon], 16, { animate: false });
     estado.marcas[g.id]?.openPopup();
@@ -685,14 +740,15 @@ function bloqueViaje(g) {
   const r = g.referencia;
   let html =
     `📍 <b>Desde tu ubicación:</b> ≈ ${g.km.toFixed(1)} km por calles<br>` +
-    `🚗 ${estado.params.escenario.nombre}: solo ida <b>~${Math.round(g.minIdaVuelta / 2)} min</b> · ` +
-    `ida y vuelta <b>~${Math.round(g.minIdaVuelta)} min</b>` +
+    (g.minVivo != null
+      ? `🚗 Tráfico de ahora: solo ida <b>${Math.round(g.minVivo)} min</b> · ida y vuelta <b>${Math.round(g.minIdaVuelta)} min</b>`
+      : "🚗 Tiempo de viaje: míralo en Google Maps") +
     `<table class="cuenta-tabla">
        <tr><td>⛽ ${cantidad} ${u.plural} × ${soles(g.precio)}</td><td>${soles(g.surtidor)}</td></tr>
        <tr><td>➕ Combustible para ir y volver: ${g.kmIdaVuelta.toFixed(1)} km${g.minAtascado >= 1 ? ` + ${Math.round(g.minAtascado)} min atascado` : ""}
            = ${g.galonesViaje.toFixed(2)} ${u.plural}${g.factorConsumo > 1 ? ` (incluye +${Math.round((g.factorConsumo - 1) * 100)}% por antigüedad)` : ""}</td><td>${soles(g.combustibleViaje)}</td></tr>
        <tr><td>➕ Mantenimiento y llantas (${soles(estado.params.desgasteKm)} por km)</td><td>${soles(g.desgaste)}</td></tr>
-       <tr><td>➕ Tu tiempo (~${Math.round(g.minIdaVuelta)} min a ${soles(estado.params.valorHora)}/hora)</td><td>${soles(g.tiempo)}</td></tr>
+       ${g.minUsado != null ? `<tr><td>➕ Tu tiempo${g.minVivo != null ? ` (${Math.round(g.minIdaVuelta)} min)` : " (según la demora de la zona)"} a ${soles(estado.params.valorHora)}/hora</td><td>${soles(g.tiempo)}</td></tr>` : ""}
        <tr class="total"><td>= Total</td><td>${soles(g.total)}</td></tr>
        <tr class="total"><td>Precio final por ${u.sing}</td><td>${soles(g.precioFinal)}</td></tr>
      </table>`;
@@ -759,6 +815,8 @@ const cacheRutas = new Map();
 
 /** Ruta por calles desde tu ubicación (OSRM, gratis, sin tráfico). Se guarda en memoria. */
 async function pedirRuta(g) {
+  const v = vivoDe(g);
+  if (v) return { distance: v.km * 1000, geometry: { coordinates: v.coords } };
   const [la0, lo0] = estado.ubicacion;
   const clave = `${la0.toFixed(4)},${lo0.toFixed(4)}>${g.id}`;
   if (!cacheRutas.has(clave)) {
@@ -782,13 +840,14 @@ function trazarRuta(ruta, g, color, capa = estado.rutas) {
   return coords;
 }
 
-/** Una fila de etiqueta: tiempo según la hora elegida, km y costo de llegar y volver. */
+/** Una fila de etiqueta: tiempo con el tráfico de ahora (si lo hay), km y costo de llegar y volver. */
 function filaRuta(ruta, g, icono) {
-  const km = ruta.distance / 1000;
-  const c = costear(g.precio, km, ruta.duration / 60);
+  const v = vivoDe(g);
+  const km = v ? v.km : ruta.distance / 1000;
+  const c = costear(g.precio, km, v ? v.min : (estado.calculo[g.id]?.minUsado ?? null));
   return `<div class="ruta-fila"><span class="ruta-ic">${icono}</span>` +
-         `<b class="ruta-min">🚗 ${Math.round(c.minIdaVuelta / 2)} min</b>` +
-         `<small>${km.toFixed(1)} km<span class="ruta-gasto"> · gasto ${soles(c.total - c.surtidor)}</span></small></div>`;
+         `<b class="ruta-min">🚗 ${v ? `${Math.round(v.min)} min` : `${km.toFixed(1)} km`}</b>` +
+         `<small>${v ? `${km.toFixed(1)} km` : ""}<span class="ruta-gasto"> · gasto ${soles(c.total - c.surtidor)}</span></small></div>`;
 }
 
 /** Pone la etiqueta sobre la ruta; si ahí taparía tu pin o los precios, va a la esquina del mapa. */
@@ -814,15 +873,17 @@ function vaciarCajaRutas() {
 /** Ruta elegida por el usuario hasta CUALQUIER grifo (verde, ámbar o rojo), con su costo
  *  y la diferencia frente al 🥇. Reemplaza a la ruta elegida antes. */
 async function verRuta(g) {
+  await pedirVivo(g);
   const ruta = await pedirRuta(g);
   estado.rutaElegida.clearLayers();
   vaciarCajaRutas();
   const coords = trazarRuta(ruta, g, colorRuta(g), estado.rutaElegida);
-  const c = costear(g.precio, ruta.distance / 1000, ruta.duration / 60);
+  const v = vivoDe(g);
+  const c = costear(g.precio, v ? v.km : ruta.distance / 1000, v ? v.min : (g.minUsado ?? null));
   const mejor = Object.values(estado.calculo).find((x) => x.medalla === MEDALLAS[0]);
   let comparacion = "";
   if (mejor && mejor.id !== g.id) {
-    const m = costear(mejor.precio, mejor.km, mejor.minLibre);
+    const m = costear(mejor.precio, mejor.km, mejor.minUsado ?? null);
     const dif = c.total - m.total;
     comparacion = `<br>${dif > 0 ? `🔺 Pagas <b>${soles(dif)} más</b>` : `🔻 Ahorras <b>${soles(dif)}</b>`} en total que en el 🥇`;
   }
@@ -851,7 +912,7 @@ function puntoParaEtiqueta(coords, ancho, alto) {
   const estorbos = [
     { x: yo.x, y: yo.y - 17, w: 120, h: 62 },                     // tu pin y tu punto
     ...estado.puntosEtiqueta.map((e) => ({ ...px(e.ll), w: e.ancho, h: e.alto })),
-    ...Object.values(estado.marcas).filter((m) => m.options.icon?.options.html)
+    ...[...new Set(Object.values(estado.marcas))].filter((m) => m.options.icon?.options.html)
       .map((m) => ({ ...px(m.getLatLng()), w: m.options.icon.options.iconSize[0], h: m.options.icon.options.iconSize[1] })),
   ];
   const libre = (p) =>
@@ -944,13 +1005,48 @@ function marcarPunto(g) {
   estado.marcas[g.id] = m;
 }
 
+const JUNTOS_KM = 0.09;      // más cerca que esto, los marcadores se tapan
+
+/** Junta los grifos pegados: un solo marcador que dice cuántos hay y el precio de cada uno. */
+function marcarGrupos(grifos) {
+  const grupos = [];
+  for (const g of grifos) {                    // vienen ordenados: el primero del grupo es el mejor
+    const grupo = grupos.find((gr) => haversineKm([gr[0].lat, gr[0].lon], [g.lat, g.lon]) < JUNTOS_KM);
+    if (grupo) grupo.push(g); else grupos.push([g]);
+  }
+  for (const [g, ...otros] of grupos) marcarPrecio(g, otros);
+}
+
+/** Globo de un marcador con varios grifos: el elegido y botones para ver los demás. */
+function globoGrupo(grupo, elegido, marcador) {
+  const div = globo(elegido);
+  const caja = document.createElement("div");
+  caja.className = "globo-juntos";
+  caja.append(`📍 Aquí hay ${grupo.length} grifos:`);
+  for (const g of grupo) {
+    const b = Object.assign(document.createElement("button"), {
+      type: "button", className: g.id === elegido.id ? "activo" : "",
+      textContent: `${g.medalla ?? g.puesto} ${g.nombre} · ${soles(g.precioFinal)}`,
+    });
+    b.addEventListener("click", (e) => {
+      L.DomEvent.stop(e);
+      marcador.getPopup().setContent(() => globoGrupo(grupo, g, marcador));
+    });
+    caja.append(b);
+  }
+  div.prepend(caja);
+  return div;
+}
+
 /** Grifo dentro de la zona: etiqueta con su precio, del color del semáforo. */
-function marcarPrecio(g) {
+function marcarPrecio(g, otros = []) {
+  const juntos = otros.length
+    ? `<span class="pin-juntos">${otros.length + 1} grifos aquí · ${otros.map((o) => soles(o.precioFinal)).join(", ")}</span>` : "";
   const icono = L.divIcon({
     className: "",
-    html: g.medalla
+    html: (g.medalla
       ? `<div class="pin top ${g.color}${g.medalla === MEDALLAS[0] ? "" : " menor"}"><span class="pin-med">${g.medalla}</span><span class="pin-txt">${g.medalla === MEDALLAS[0] ? `<small>${veredicto(g)}</small>` : `${veredicto(g).split(" ")[0]} `}${g.precioFinal.toFixed(2)}</span></div>`
-      : `<div class="pin ${g.color}${g.esReferencia ? " cercano" : ""}"><b class="num">${g.color === "rojo" ? "👎" : g.puesto}</b>${g.precioFinal.toFixed(2)}</div>`,
+      : `<div class="pin ${g.color}${g.esReferencia ? " cercano" : ""}"><b class="num">${g.color === "rojo" ? "👎" : g.puesto}</b>${g.precioFinal.toFixed(2)}</div>`) + juntos,
     iconSize: !g.medalla ? [66, 20] : g.medalla === MEDALLAS[0] ? [126, 42] : [100, 31],
     iconAnchor: !g.medalla ? [33, 10] : g.medalla === MEDALLAS[0] ? [63, 21] : [50, 15], popupAnchor: [0, -10],
   });
@@ -958,8 +1054,9 @@ function marcarPrecio(g) {
     icon: icono, riseOnHover: true, title: `${g.puesto}. ${g.nombre}`,
     zIndexOffset: (estado.totalCerca - g.puesto + 1) * 1000,   // los mejores quedan encima
   });
-  m.bindPopup(() => globo(g), { maxWidth: 300, maxHeight: 340, autoPanPadding: [10, 10] }).addTo(estado.capa);
-  estado.marcas[g.id] = m;
+  const contenido = otros.length ? () => globoGrupo([g, ...otros], g, m) : () => globo(g);
+  m.bindPopup(contenido, { maxWidth: 300, maxHeight: 340, autoPanPadding: [10, 10] }).addTo(estado.capa);
+  for (const x of [g, ...otros]) estado.marcas[x.id] = m;
 }
 
 /** Detalle del grifo: el combustible elegido destacado y todo lo que vende, con colores. */
@@ -1063,7 +1160,7 @@ function pintarPie() {
     `Precios oficiales publicados por Osinergmin el <b>${f(m.archivo_fuente_modificado)}</b> · ` +
     `revisado por última vez el ${f(m.ultima_corrida)} · ` +
     (WEB_ACTUALIZADA.startsWith("__") ? "" : `Web actualizada el ${f(WEB_ACTUALIZADA)} · `) +
-    `Tiempos con tráfico típico, no en vivo: confírmalos en Waze o Google Maps, y el precio en el grifo. · Fuentes: ${fuentes} · ` +
+    `Tiempos: tráfico en vivo de TomTom cuando está disponible; confirma en el camino, y el precio en el grifo. · Fuentes: ${fuentes} · ` +
     `<a href="https://github.com/poncoy/radar-combustible-peru" target="_blank" rel="noopener">Cómo está hecho</a>`;
 }
 
