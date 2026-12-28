@@ -2,8 +2,7 @@
 # Horarios en UTC (Lima = UTC-5).
 #   precios: cada hora, minuto 23 (GitHub salta muchas corridas; más intentos)  -> si el Excel no cambió, termina como 'sin_cambios' en ~1 s
 #   grifos:  lunes 10:47 UTC (05:47 Lima)
-# Si un paso falla, abre (o comenta) un issue con la etiqueta 'ingesta-fallida' y el enlace al log.
-# Cuando vuelve a funcionar, cierra ese issue solo.
+# Si falla, llega un correo explicado (scripts/alerta.sh). Plan B: la laptop carga si los datos pasan de 90 minutos.
 name: Ingesta Osinergmin
 
 on:
@@ -50,7 +49,9 @@ jobs:
         run: python -m src.migrar
 
       - name: Cargar ${{ env.FUENTE }}
-        run: python -m src.pipeline "$FUENTE"
+        run: |
+          set -o pipefail
+          python -m src.pipeline "$FUENTE" 2>&1 | tee /tmp/carga.log
 
       - name: Respaldar archivo original (90 días)
         if: always()
@@ -80,31 +81,15 @@ jobs:
             gh release upload "$TAG" "$DESTINO" --clobber
           done
 
-      - name: Alerta - abrir issue si la ingesta falló
+      - name: Alerta por correo si la carga falló
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
           LOG: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          gh label create ingesta-fallida --color B60205 \
-            --description "La ingesta programada falló" 2>/dev/null || true
-          HORA=$(TZ=America/Lima date '+%Y-%m-%d %H:%M')
-          MSG=$(printf 'La ingesta de **%s** falló el %s (hora de Lima).\n\nLog: %s\n\nRevisar también `ops.monitoreo_corrida` en Neon.' "$FUENTE" "$HORA" "$LOG")
-          ABIERTO=$(gh issue list --label ingesta-fallida --state open --json number --jq '.[0].number')
-          if [ -n "$ABIERTO" ]; then
-            gh issue comment "$ABIERTO" --body "$MSG"
-          else
-            gh issue create --title "Ingesta fallida: $FUENTE" --label ingesta-fallida --body "$MSG"
-          fi
+        run: bash scripts/alerta.sh abrir carga /tmp/carga.log
 
-      - name: Alerta - cerrar el issue si ya se recuperó
+      - name: Cerrar la alerta si ya se recuperó
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          LOG: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          for N in $(gh issue list --label ingesta-fallida --state open --json number --jq '.[].number'); do
-            gh issue close "$N" --comment "Se recuperó: la ingesta de $FUENTE funcionó de nuevo. Log: $LOG"
-          done
+        run: bash scripts/alerta.sh cerrar carga

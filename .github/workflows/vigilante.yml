@@ -1,0 +1,29 @@
+# Avisa por correo si la web lleva más de 3 horas sin actualizarse, venga de donde venga la falla.
+name: Vigilante de precios
+
+on:
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  vigilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LOG: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Revisar la antigüedad de los datos publicados
+        run: |
+          MIN=$(curl -fsS -m 30 https://poncoy.github.io/radar-combustible-peru/data/precios.json | python3 -c '
+          import json,sys,datetime
+          f=datetime.datetime.fromisoformat(json.load(sys.stdin)["meta"]["ultima_corrida"])
+          print(int((datetime.datetime.now(datetime.timezone.utc)-f).total_seconds()//60))' || echo 999)
+          echo "Antigüedad: $MIN minutos"
+          if [ "$MIN" -gt 180 ]; then bash scripts/alerta.sh abrir atraso; else bash scripts/alerta.sh cerrar atraso; fi
