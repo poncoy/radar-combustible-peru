@@ -1,4 +1,4 @@
-# Servicio del chat en Render (plan gratis). Las dos claves se escriben en Render, nunca aquí.
+# Servicio del chat en Render (plan gratis). Las claves se escriben en Render, nunca aquí.
 services:
   - type: web
     name: radar-combustible-agente
@@ -21,4 +21,6 @@ services:
       - key: GOOGLE_API_KEY
         sync: false
       - key: AGENTE_DATABASE_URL
+        sync: false
+      - key: TOMTOM_KEY
         sync: false

@@ -5,8 +5,10 @@ Si cualquiera falla, devuelve None y el agente sigue con el cálculo aproximado.
 """
 import json
 import os
+import time
 import urllib.parse
 import urllib.request
+from datetime import datetime
 from functools import lru_cache
 
 from agente import precio
@@ -17,27 +19,41 @@ SEGUNDOS_DE_ESPERA = 6
 MAX_KM_DEL_DISTRITO = 12      # un resultado más lejos es, casi seguro, otro lugar con el mismo nombre
 MAX_DESTINOS = 90             # límite de puntos por consulta a OSRM
 
-# minutos con tráfico = base + factor * minutos de OSRM (que es sin tráfico).
-# Ajustado con 10 rutas de Lima contra Google Maps: ver agente/evaluacion/calibracion_trafico.json
-TRAFICO = {"punta": (8.5, 2.38), "dia": (6.1, 2.05), "noche": (7.6, 1.26)}
-RUTA_MAS_CORTA_MEDIDA = 5.6   # por debajo de esto, la base se reduce en proporción
+TOMTOM = "https://api.tomtom.com/routing/1/calculateRoute/"   # tráfico en vivo, igual que la web
+VIGENCIA_TRAFICO = 5 * 60     # segundos que vale una medida, igual que la web
+_vivos: dict[tuple, tuple[float, float]] = {}     # (origen, destino, salida) -> (cuándo se midió, minutos)
 
 
 def activas() -> bool:
     return os.environ.get("AGENTE_SIN_RUTAS") != "1"
 
 
-def franja(hora: int) -> str:
-    if 7 <= hora < 10 or 17 <= hora < 21:
-        return "punta"
-    if hora >= 22 or hora < 6:
-        return "noche"
-    return "dia"
+def minutos_en_vivo(origen: tuple[float, float], destino: tuple[float, float],
+                    salida: datetime | None = None) -> float | None:
+    """Minutos de ida (TomTom) con el tráfico de ahora o, si hay salida, el previsto para esa hora.
+    None si no hay clave o no respondió.
 
-
-def minutos_con_trafico(minutos_libre: float, hora: int) -> float:
-    base, factor = TRAFICO[franja(hora)]
-    return base * min(1.0, minutos_libre / RUTA_MAS_CORTA_MEDIDA) + factor * minutos_libre
+    La clave va en la variable de entorno TOMTOM_KEY (Render), nunca en el código.
+    """
+    clave = os.environ.get("TOMTOM_KEY", "")
+    if not activas() or not clave:
+        return None
+    ahora = time.monotonic()
+    for vieja in [k for k, (cuando, _) in list(_vivos.items()) if ahora - cuando >= VIGENCIA_TRAFICO]:
+        _vivos.pop(vieja, None)
+    guardado = _vivos.get((origen, destino, salida))
+    if guardado:
+        return guardado[1]
+    trazo = f"{origen[0]:.5f},{origen[1]:.5f}:{destino[0]:.5f},{destino[1]:.5f}"
+    url = f"{TOMTOM}{trazo}/json?traffic=true&travelMode=car&key={urllib.parse.quote(clave)}"
+    if salida:
+        url += "&departAt=" + urllib.parse.quote(salida.isoformat(timespec="seconds"))
+    try:
+        minutos = _json(url)["routes"][0]["summary"]["travelTimeInSeconds"] / 60
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return None               # una falla no se guarda: la próxima pregunta vuelve a intentar
+    _vivos[origen, destino, salida] = (ahora, minutos)
+    return minutos
 
 
 def _json(url: str):

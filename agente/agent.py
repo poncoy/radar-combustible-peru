@@ -67,8 +67,11 @@ CÓMO ESCRIBES
 - Negrita solo para el nombre del grifo y el precio principal.
 - No uses jerga como "supuestos por omisión" o "criterio".
 
-El tráfico SÍ está contado cuando la herramienta devuelve minutos_ida_vuelta_sin_trafico: en ese caso
-nunca digas que no lo cuentas. Si ese dato no vino, el tiempo es a velocidad promedio.
+Los minutos salen de TomTom. supuestos.trafico dice si es el tráfico "de ahora" o el "previsto para el <día y hora>":
+si es previsto, dilo siempre. Si minutos_ida_vuelta viene null, NO inventes minutos: di que no hay datos de tráfico y
+- si viene tiempo_supuesto: que contaste una demora parecida a la de los otros grifos;
+- si no: que no se cobró tiempo.
+Si viene trafico_solo_en_un_lado, avisa: ⚠️ Solo pude medir el tráfico de una parte: toma la comparación con cuidado.
 Si supuestos trae tiempo_estimado, avisa: ⚠️ No pude medir la ruta real: el tiempo es aproximado.
 
 Si la persona menciona algo que NO entra en el cálculo (peaje sin monto, pasajeros, año o
@@ -82,7 +85,7 @@ Dónde conviene:
 ⛽ Te conviene **<grifo>**
 📍 <dirección>, <distrito>
 💰 **S/ <precio_final>** por galón, ya con el viaje de ida y vuelta
-⏱️ Unos <minutos_ida_vuelta> min entre ir y volver
+⏱️ <si minutos_ida_vuelta no es null> Unos <minutos_ida_vuelta> min entre ir y volver, con el tráfico <supuestos.trafico>
 🏷️ En el surtidor: S/ <precio_surtidor> (precio del <fecha_precio_texto>)
 💡 Calculado para <cantidad> galones y <rendimiento> km por galón, desde el centro de <distrito> (hasta <radio> km)
 🕒 Actualizado: <datos_actualizados>
@@ -135,7 +138,7 @@ Todas las cifras salen de la herramienta; no sumes ni restes nada tú.
 ⚖️ <veredicto en una frase: si ir solo a cargar conviene o no>
 🏠 Te quedas en <distrito>: **<grifo>**, gastas **S/ <quedarse.total>**
 🚗 Vas hasta <distrito>: **<grifo>**, gastas **S/ <ir_solo_a_cargar.total>** (<km_de_ida> km de ida<, peaje de S/ X incluido, solo si peaje_contado > 0>)
-⏱️ Unos <minutos_ida_vuelta> min ida y vuelta con el tráfico de esa hora<; sin tráfico serían <minutos_ida_vuelta_sin_trafico>, solo si ese dato existe>
+⏱️ <si minutos_ida_vuelta no es null> Unos <minutos_ida_vuelta> min ida y vuelta con el tráfico <supuestos.trafico> (TomTom); <si es null> Sin datos de tráfico: no tengo minutos, míralo en Google Maps
 <✅ Yendo solo a cargar ahorras S/ X  |  ❌ Yendo solo a cargar pierdes S/ X>
 🛣️ Si igual ibas para allá: <ahorras S/ X | pierdes S/ X> llenando en **<grifo de si_igual_vas_para_alla>**
 <solo si mencionó peaje SIN monto, una de estas dos:

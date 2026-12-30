@@ -38,7 +38,7 @@ def test_mismo_resultado_que_la_web():
     for c in casos:
         c["km"] = precio.km_por_calles(c["recta"], FACTOR["por_tramo"])
         libre = c["libre"] if c["libre"] is not None else c["km"] / 39 * 60
-        c["minutos"] = rutas.minutos_con_trafico(libre, c["hora"])
+        c["minutos"] = libre * 1.4   # minutos «con tráfico» de prueba; en producción vienen de TomTom
     js = "\n".join([
         "const estado = { datos: { meta: { factor_rodeo: " + json.dumps(FACTOR) + " } }, params: {} };",
         _bloque("const UNIDADES = {", "\n};"), _linea("const KMH_PROMEDIO = "),
