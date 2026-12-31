@@ -1,5 +1,7 @@
 """Las ÚNICAS consultas que puede hacer el agente. Fijas y con parámetros."""
 import os
+import sys
+import threading
 import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -14,6 +16,8 @@ TOPE_FILAS = 3000
 # Los datos cambian cada hora; abrir conexiones a Neon costaba ~4 s por pregunta.
 SEGUNDOS_EN_CACHE = 300
 _cache: dict[tuple, tuple[float, list[tuple]]] = {}
+_candado = threading.RLock()     # una lectura a la vez: quien espera usa lo que trajo el anterior
+_abierta: psycopg.Connection | None = None     # la conexión de la precarga, mientras dura
 _ENV = Path(__file__).parent / ".env"
 
 
@@ -28,16 +32,25 @@ def _url() -> str:
     return url
 
 
+def _conectar() -> psycopg.Connection:
+    conn = psycopg.connect(_url(), connect_timeout=15)
+    conn.execute("SET statement_timeout = '5s'")
+    return conn
+
+
 def _consultar(sql: str, parametros: tuple = ()) -> list[tuple]:
     clave = (sql, repr(parametros))
-    guardado = _cache.get(clave)
-    if guardado and time.monotonic() - guardado[0] < SEGUNDOS_EN_CACHE:
-        return guardado[1]
-    with psycopg.connect(_url(), connect_timeout=15) as conn:
-        conn.execute("SET statement_timeout = '5s'")
-        filas = conn.execute(sql, parametros).fetchmany(TOPE_FILAS)
-    _cache[clave] = (time.monotonic(), filas)
-    return filas
+    with _candado:
+        guardado = _cache.get(clave)
+        if guardado and time.monotonic() - guardado[0] < SEGUNDOS_EN_CACHE:
+            return guardado[1]
+        if _abierta:
+            filas = _abierta.execute(sql, parametros).fetchmany(TOPE_FILAS)
+        else:
+            with _conectar() as conn:
+                filas = conn.execute(sql, parametros).fetchmany(TOPE_FILAS)
+        _cache[clave] = (time.monotonic(), filas)
+        return filas
 
 
 # «Gasolina» y «gasohol» del mismo tipo se muestran como uno solo (igual que la web):
@@ -106,3 +119,31 @@ def corridas() -> tuple:
                (SELECT modificado_en FROM bronze.archivo WHERE fuente = 'precios'
                  ORDER BY cargado_en DESC LIMIT 1)
         FROM ops.corrida WHERE fuente = 'precios'""")[0]
+
+
+def _vencida() -> bool:
+    return not _cache or time.monotonic() - min(cuando for cuando, _ in list(_cache.values())) >= SEGUNDOS_EN_CACHE
+
+
+def precargar() -> None:
+    """Trae todos los precios con UNA conexión. Si falla, cada consulta se hace sola, como siempre."""
+    global _abierta
+    with _candado:
+        if not _vencida():
+            return
+        _cache.clear()
+        try:
+            with _conectar() as _abierta:
+                corridas(), distritos()
+                for codigo, _nombre, _unidad in productos():
+                    _por_grifo(codigo)
+        except (psycopg.Error, RuntimeError) as e:
+            print(f"no se pudo precargar: {type(e).__name__}", file=sys.stderr, flush=True)
+        finally:
+            _abierta = None
+
+
+def precargar_aparte() -> None:
+    """Precarga sin hacer esperar a nadie: mientras la IA entiende la pregunta, llegan los precios."""
+    if _vencida():
+        threading.Thread(target=precargar, daemon=True).start()

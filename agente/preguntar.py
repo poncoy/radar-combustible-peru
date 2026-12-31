@@ -3,6 +3,7 @@
 Uso: python -m agente.preguntar "¿Dónde cargo GLP cerca de Lince?"
 """
 import asyncio
+import contextlib
 import os
 import sys
 import time
@@ -30,22 +31,25 @@ def con_contexto(texto: str, anteriores: list[str]) -> str:
 
 
 async def preguntar(texto: str, anteriores: list[str] | None = None) -> dict:
+    escrito = " ".join([*(anteriores or []), texto])
     texto = con_contexto(texto, anteriores or [])
     cargar_env()
     from google.adk.agents.run_config import RunConfig
     from google.adk.runners import InMemoryRunner
     from google.genai import types
 
+    from agente import redaccion
     from agente.agent import root_agent
 
     runner = InMemoryRunner(agent=root_agent, app_name="radar")
     sesion = await runner.session_service.create_session(app_name="radar", user_id="local")
     herramientas_usadas, resultados, partes, entrada, salida, llamadas = [], [], [], 0, 0, 0
     inicio = time.perf_counter()
-    async for evento in runner.run_async(
-            user_id="local", session_id=sesion.id,
-            new_message=types.Content(role="user", parts=[types.Part(text=texto)]),
-            run_config=RunConfig(max_llm_calls=MAX_LLAMADAS_AL_MODELO)):
+    eventos = runner.run_async(
+        user_id="local", session_id=sesion.id,
+        new_message=types.Content(role="user", parts=[types.Part(text=texto)]),
+        run_config=RunConfig(max_llm_calls=MAX_LLAMADAS_AL_MODELO))
+    async for evento in eventos:
         herramientas_usadas += [(c.name, dict(c.args or {})) for c in evento.get_function_calls()]
         resultados += [r.response for r in evento.get_function_responses()]
         if uso := evento.usage_metadata:
@@ -54,6 +58,12 @@ async def preguntar(texto: str, anteriores: list[str] | None = None) -> dict:
             salida += (uso.candidates_token_count or 0) + (uso.thoughts_token_count or 0)
         if evento.is_final_response() and evento.content:
             partes += [p.text for p in evento.content.parts or [] if p.text and not p.thought]
+        if len(herramientas_usadas) == len(resultados) == 1 and not partes:
+            if lista := redaccion.redactar(escrito, herramientas_usadas[0][0], resultados[0]):
+                partes = [lista]      # caso común: ya está escrita, sin una segunda llamada al modelo
+                break
+    with contextlib.suppress(RuntimeError):
+        await eventos.aclose()
     return {"respuesta": "".join(partes).strip(), "herramientas": herramientas_usadas,
             "resultados": resultados, "llamadas_modelo": llamadas,
             "tokens_entrada": entrada, "tokens_salida": salida,

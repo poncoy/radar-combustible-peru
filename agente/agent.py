@@ -1,4 +1,5 @@
 """El agente: modelo + instrucciones + las 3 herramientas. ADK busca `root_agent` aquí."""
+import asyncio
 import os
 
 from google.adk.agents import Agent
@@ -168,6 +169,36 @@ Datos actualizados:
 REINTENTOS = types.HttpRetryOptions(attempts=4, initial_delay=2.0, max_delay=20.0, exp_base=2.0,
                                     http_status_codes=[429, 500, 503, 504])
 
+SEGUNDOS_PARA_RESPALDO = 3    # Google suele responder en 1 s, pero a ratos tarda 10
+
+
+class GeminiConRespaldo(Gemini):
+    """Si la primera consulta tarda, lanza otra igual y se queda con la que responda antes."""
+
+    async def generate_content_async(self, llm_request, stream=False):
+        async def intento():
+            copia = llm_request.model_copy(update={"contents": list(llm_request.contents),
+                                                   "config": llm_request.config.model_copy()})
+            return [r async for r in super(GeminiConRespaldo, self).generate_content_async(copia, stream)]
+
+        tareas = {asyncio.create_task(intento())}
+        try:
+            listas, _ = await asyncio.wait(tareas, timeout=SEGUNDOS_PARA_RESPALDO)
+            if not listas:
+                tareas.add(asyncio.create_task(intento()))
+                listas, pendientes = await asyncio.wait(tareas, return_when=asyncio.FIRST_COMPLETED)
+                if pendientes and all(t.exception() for t in listas):      # la que respondió falló: queda la otra
+                    listas, _ = await asyncio.wait(pendientes)
+            buena = next((t for t in listas if not t.exception()), None) or listas.pop()
+            respuestas = buena.result()
+        finally:
+            for t in tareas:
+                t.cancel()
+            await asyncio.gather(*tareas, return_exceptions=True)
+        for r in respuestas:
+            yield r
+
+
 def antes_de_herramienta(tool, args, tool_context):
     """El modelo a veces inventa galones o km por galón: eso se corta aquí, no con instrucciones."""
     partes = (tool_context.user_content.parts or []) if tool_context.user_content else []
@@ -185,7 +216,7 @@ def antes_de_herramienta(tool, args, tool_context):
 
 root_agent = Agent(
     name="radar_combustible",
-    model=Gemini(model=MODELO, retry_options=REINTENTOS),
+    model=GeminiConRespaldo(model=MODELO, retry_options=REINTENTOS),
     description="Responde sobre precios de combustible en Lima y Callao.",
     instruction=INSTRUCCION,
     before_tool_callback=antes_de_herramienta,

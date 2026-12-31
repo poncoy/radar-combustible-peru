@@ -11,7 +11,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from agente import guardas, preguntar, tarjetas, topes
+from agente import datos, guardas, preguntar, tarjetas, topes
 
 PAGINA = Path(__file__).parent / "web" / "index.html"
 MAX_CARACTERES = 300
@@ -41,6 +41,7 @@ def responder(cuerpo: bytes) -> tuple[int, dict]:
         return 400, {"error": "Escribe una pregunta."}
     if len(texto) > MAX_CARACTERES:
         return 400, {"error": f"La pregunta es muy larga (máximo {MAX_CARACTERES} caracteres)."}
+    datos.precargar_aparte()
     try:
         r = asyncio.run(preguntar.preguntar(texto, anteriores))
     except Exception as e:      # el detalle queda en la consola; al navegador no se le muestra
@@ -92,13 +93,15 @@ class Manejador(BaseHTTPRequestHandler):
             return self.send_error(HTTPStatus.BAD_REQUEST)
         cuerpo = self.rfile.read(largo)
         motivo = TOPES.rechazo(self._persona()) if PUBLICO else None
-        estado, datos = (429, {"error": motivo}) if motivo else responder(cuerpo)
-        self._enviar(estado, "application/json", json.dumps(datos, ensure_ascii=False).encode())
+        estado, respuesta = (429, {"error": motivo}) if motivo else responder(cuerpo)
+        self._enviar(estado, "application/json", json.dumps(respuesta, ensure_ascii=False).encode())
 
 
 def main() -> None:
     puerto = int(os.environ.get("PORT", "8080"))
     direccion = "0.0.0.0" if PUBLICO else "127.0.0.1"
+    preguntar.cargar_env()
+    datos.precargar_aparte()
     print(f"Agente listo en http://{direccion}:{puerto}  (Ctrl+C para cerrar)", flush=True)
     try:
         ThreadingHTTPServer((direccion, puerto), Manejador).serve_forever()

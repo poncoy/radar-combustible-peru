@@ -1,6 +1,7 @@
 """Las 3 herramientas del agente. Devuelven datos; el modelo solo los redacta."""
 import json
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from statistics import mean, median
@@ -10,6 +11,7 @@ from agente import datos, precio, rutas
 from src import config
 
 LIMA = ZoneInfo(config.ZONA_HORARIA)
+A_LA_VEZ = 4                  # TomTom gratis admite 5 consultas por segundo
 CONSULTAS_EXTRA = 5           # tope de consultas a TomTom por pregunta, además de los grifos que se muestran
 _FACTOR = Path(__file__).parent.parent / "analisis" / "factor_rodeo.json"
 ALIAS_COMBUSTIBLE = {"glp": "49", "gnv": "131", "124": "126", "125": "127"}
@@ -112,7 +114,7 @@ def _costear_ruta(valor: float, km: float, minutos_vivos: float | None,
 
 def _ordenar_con_trafico(origen: tuple[float, float], grupo: list[dict], mostrar: int, cantidad: float,
                          rinde: float, ralenti: float, salida: datetime | None, referencia: dict | None = None) -> None:
-    """Ordena el grupo por costo con la misma regla que la web: mide con TomTom a los primeros, a los demás
+    """Ordena el grupo por costo con la misma regla que la web: mide con TomTom a los primeros (a la vez), a los demás
     les supone la misma demora y, si uno sin medir sube a los que se muestran, lo mide y vuelve a ordenar.
     Las claves que empiezan con «_» no salen en la respuesta."""
     orden = lambda g: (g["precio_antiguo"], g["total"])
@@ -120,18 +122,24 @@ def _ordenar_con_trafico(origen: tuple[float, float], grupo: list[dict], mostrar
     consultas = 0
     while True:
         primeros = grupo[:mostrar] + ([referencia] if referencia else [])
-        g = next((g for g in primeros if "_vivo" not in g), None)
-        if g is None or consultas >= mostrar + CONSULTAS_EXTRA:
+        faltan = list({id(g): g for g in primeros if "_vivo" not in g}.values())
+        faltan = faltan[:min(A_LA_VEZ, mostrar + CONSULTAS_EXTRA - consultas)]
+        if not faltan:
             break
-        minutos = rutas.minutos_en_vivo(origen, g["_punto"], salida)
-        if minutos is None:       # TomTom no responde: no insistir en esta pregunta
+        with ThreadPoolExecutor(len(faltan)) as hilos:
+            medidos = list(hilos.map(lambda g: rutas.minutos_en_vivo(origen, g["_punto"], salida), faltan))
+        for g, minutos in zip(faltan, medidos):
+            if minutos is not None:
+                g["_vivo"], consultas = minutos, consultas + 1
+        if not consultas:         # TomTom no responde: no se cobra tiempo a ninguno
             break
-        g["_vivo"], consultas = minutos, consultas + 1
         demora = median(m["_vivo"] / max(m["_libre"], 0.1) for m in grupo if "_vivo" in m)
         for m in grupo:
             m.update(_costear_ruta(m["_valor"], m["km_por_calles"], m.get("_vivo", demora * m["_libre"]),
                                    cantidad, rinde, ralenti))
         grupo.sort(key=orden)
+        if None in medidos:       # alguna falló: no insistir en esta pregunta
+            break
     for m in grupo:
         if consultas and "_vivo" not in m:     # su demora es supuesta: nunca se muestra como medida
             m.update(minutos_ida_vuelta=None, tiempo_supuesto=True)
