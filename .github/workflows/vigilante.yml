@@ -2,7 +2,10 @@
 name: Vigilante de precios
 
 on:
-  schedule:
+  workflow_run:                 # al terminar cada carga, aunque falle: cron-job.org las lanza puntuales
+    workflows: ["Ingesta Osinergmin"]
+    types: [completed]
+  schedule:                     # respaldo: GitHub se salta la mayoría de estos turnos
     - cron: "41 * * * *"
   workflow_dispatch:
 
