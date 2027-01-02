@@ -4,9 +4,11 @@ En tu Mac:  agente/.venv/bin/python -m agente.servidor   ->  http://127.0.0.1:80
 Publicado:  con AGENTE_PUBLICO=1 atiende desde internet, aplica los topes de uso y no registra visitas.
 """
 import asyncio
+import importlib
 import json
 import os
 import sys
+import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -102,6 +104,8 @@ def main() -> None:
     direccion = "0.0.0.0" if PUBLICO else "127.0.0.1"
     preguntar.cargar_env()
     datos.precargar_aparte()
+    # la librería de la IA tarda en cargar: se carga ya, no con la primera pregunta
+    threading.Thread(target=importlib.import_module, args=("agente.agent",), daemon=True).start()
     print(f"Agente listo en http://{direccion}:{puerto}  (Ctrl+C para cerrar)", flush=True)
     try:
         ThreadingHTTPServer((direccion, puerto), Manejador).serve_forever()
