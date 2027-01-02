@@ -1,0 +1,35 @@
+# TEMPORAL: averigua por qué GitHub no llega a Osinergmin. Solo a mano. Borrar al terminar.
+name: Prueba de conexión a Osinergmin
+
+on:
+  workflow_dispatch:
+
+permissions: {}                 # sin acceso al repositorio ni a las claves
+
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      matrix:
+        servidor: [1, 2, 3]     # tres servidores de GitHub distintos, por si solo fallan algunos
+    steps:
+      - name: Probar IPv4 e IPv6 por separado
+        run: |
+          HOST=www.osinergmin.gob.pe
+          URL="https://$HOST/seccion/centro_documental/hidrocarburos/SCOP/SCOP-DOCS/$(date +%Y)/Registro-precios/Ultimos-Precios-Registrados-EVPC.xlsx"
+          echo "== Direcciones de $HOST"
+          python3 -c "import socket; print(*sorted({a[4][0] for a in socket.getaddrinfo('$HOST', 443)}), sep='\n')" || true
+          # código 000 = no conectó; cualquier otro (también 403) = sí conectó
+          probar() {   # nombre, opción de curl, dirección web
+            curl "$2" -sS -o /dev/null -r 0-1023 --connect-timeout 10 -m 20 \
+              -w "$1: código %{http_code} desde %{remote_ip} en %{time_total}s\n" "$3" 2>&1 || true
+          }
+          for i in 1 2 3; do
+            echo "== Intento $i"
+            probar "Osinergmin IPv4" -4 "$URL"
+            probar "Osinergmin IPv6" -6 "$URL"
+          done
+          echo "== Control: otra página, para saber si el servidor tiene internet"
+          probar "GitHub IPv4" -4 https://github.com
